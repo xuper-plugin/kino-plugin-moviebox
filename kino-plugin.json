@@ -6,6 +6,7 @@
   "entry": "plugin.js",
   "description": "Películas, series, anime, doramas, TV en vivo y deportes",
   "author": "xuper-plugin",
+  "discoverable": false,
   "hosts": [
     "api-tv.cinebetix.com",
     "cinebetix.com",
@@ -48,9 +49,18 @@
       "type": "select",
       "default": "L",
       "options": [
-        { "value": "L", "label": "Latino" },
-        { "value": "E", "label": "Castellano" },
-        { "value": "S", "label": "Subtitulado" }
+        {
+          "value": "L",
+          "label": "Latino"
+        },
+        {
+          "value": "E",
+          "label": "Castellano"
+        },
+        {
+          "value": "S",
+          "label": "Subtitulado"
+        }
       ]
     },
     {
@@ -59,10 +69,23 @@
       "type": "select",
       "default": "auto",
       "options": [
-        { "value": "auto", "label": "Automática" },
-        { "value": "1080p", "label": "1080p" },
-        { "value": "4k", "label": "4K" }
+        {
+          "value": "auto",
+          "label": "Automática"
+        },
+        {
+          "value": "1080p",
+          "label": "1080p"
+        },
+        {
+          "value": "4k",
+          "label": "4K"
+        }
       ]
     }
-  ]
+  ],
+  "signature": {
+    "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
+    "value": "ec1ced727f0c6ce74a97525e424f7c43dbb5f69d4db2b79ea30883f76a4ba22e1acb2442527312dc66f31f921a9daceba9feda1b1d6d188496f1644e24602c0d"
+  }
 }
