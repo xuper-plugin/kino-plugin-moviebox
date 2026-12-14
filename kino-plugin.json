@@ -1,0 +1,68 @@
+{
+  "id": "moviebox",
+  "name": "MovieBox",
+  "version": "0.1.0",
+  "apiVersion": 37,
+  "entry": "plugin.js",
+  "description": "Películas, series, anime, doramas, TV en vivo y deportes",
+  "author": "xuper-plugin",
+  "hosts": [
+    "api-tv.cinebetix.com",
+    "cinebetix.com",
+    "image.tmdb.org"
+  ],
+  "streamHosts": "any",
+  "capabilities": [
+    "search",
+    "home",
+    "browse",
+    "episodes",
+    "resolve",
+    "screen",
+    "homeWidget",
+    "channels"
+  ],
+  "screen": {
+    "label": "MovieBox",
+    "icon": "movie",
+    "menuOpens": "screen",
+    "opensFrom": [
+      "menu"
+    ]
+  },
+  "color": "#8B5CF6",
+  "theme": {
+    "accent": "#8B5CF6",
+    "onAccent": "#120A24",
+    "background": "#0D0A14",
+    "surface": "#191324"
+  },
+  "icon": "icon.png",
+  "secrets": {
+    "bettixKey": "kino-sealed:v1:uUGxtR5FJDeElRrG4VSTDL67mlSj8GrVJrTVu6KHiy7ajIL-fxQ4hhOAf_yhJLWt6lIFO8BV-qnkD_GnDQzWlFo3FM0cffs1TQbKrM_leM5SWqquwL3zdzmZvH0LurthjukjgQ"
+  },
+  "settings": [
+    {
+      "key": "audio",
+      "label": "Idioma",
+      "type": "select",
+      "default": "L",
+      "options": [
+        { "value": "L", "label": "Latino" },
+        { "value": "E", "label": "Castellano" },
+        { "value": "S", "label": "Subtitulado" }
+      ]
+    },
+    {
+      "key": "quality",
+      "label": "Calidad",
+      "type": "select",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "Automática" },
+        { "value": "1080p", "label": "1080p" },
+        { "value": "4k", "label": "4K" }
+      ]
+    }
+  ]
+}
