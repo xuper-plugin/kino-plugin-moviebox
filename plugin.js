@@ -145,6 +145,20 @@ async function doramasEpisodes(ref) {
 }
 
 // ==================== LIVE: canales + relay (Task 6) ====================
+// Fuente real: cinebetix.com/api/channels -> data.liveColumnList[] (7 columnas, ~1085 canales
+// webPlayable). Cada canal trae playUrl (/api/magis/live/* y /api/relay/sports/* en cinebetix.com,
+// o URL absoluta de CDN) ABIERTO (sin X-Bettix-Key). El playUrl magis lleva token con expiry, así que
+// el ref lleva el channelCode y resolveLive re-pide /api/channels para un playUrl fresco (resolve lazy).
+// shortcut: /api/channels pesa ~940 KB y se re-pide por cada lista y cada play; añadir caché TTL luego.
+const LIVE_GENRE = { deportes: "deportes", "cine-series": "series", "canales-24-7": "otros", infantiles: "infantil", "documentales-cultura": "documentales", noticias: "noticias", "variedades-entretenimiento": "entretenimiento" };
+function colId(name) { return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+async function channelsData() {
+  const r = await apiGet("api/channels", null, WEB_BASE);
+  return (r && r.data && r.data.liveColumnList) || [];
+}
+function liveChannelItem(ch, catId) {
+  return compact({ id: ch.channelCode, title: ch.channelName || "", ref: "live:" + enc(ch.channelCode), logo: ch.logoUrl, categoryId: catId });
+}
 
 // ==================== SPORTS: datos para la pantalla (Task 7) ====================
 
@@ -193,7 +207,16 @@ async function resolveDorama(ref) {
   if (res.status >= 300 && res.status < 400 && loc) return { url: loc, mime: "video/mp4" }; // CDN firmado, sin header
   throw kino.error(res.status === 404 ? "not_found" : "unavailable", "dorama HTTP " + res.status);
 }
-async function resolveLive(ref) { return stub("resolveLive"); }
+async function resolveLive(ref) {
+  const code = dec(String(ref).slice("live:".length));
+  if (!code) throw kino.error("not_found", "canal sin código");
+  const cols = await channelsData();
+  let ch;
+  for (const c of cols) { ch = (c.liveAddressList || []).find((x) => x.channelCode === code); if (ch) break; }
+  if (!ch || !ch.playUrl) throw kino.error("not_found", "canal no encontrado");
+  const url = /^https?:/.test(ch.playUrl) ? ch.playUrl : WEB_BASE + ch.playUrl; // relay/magis en cinebetix.com, abierto
+  return { url, mime: "application/vnd.apple.mpegurl", expiresInSeconds: 300 };
+}
 
 
 // ==================== SCREEN: pantalla propia + historial + settings + widget (Task 8) ====================
@@ -267,10 +290,36 @@ export async function resolve(ref) {
 export async function sign({ url, kind, ref, context }) {
   return { headers: { "X-Bettix-Key": kino.secret("apiKey"), "X-Bettix-App": "play/8" } };
 }
-export async function liveCategories() { return stub("liveCategories"); }
-export async function liveChannels(ref) { return stub("liveChannels"); }
-export async function guide() { return stub("guide"); }
-export async function liveSearch(query) { return stub("liveSearch"); }
+export async function liveCategories() {
+  const cols = await channelsData();
+  return cols
+    .filter((c) => (c.liveAddressList || []).some((x) => x.webPlayable))
+    .map((c) => { const id = colId(c.columnName); return compact({ id, title: c.columnName, genre: LIVE_GENRE[id] }); });
+}
+export async function liveChannels(arg) {
+  const catId = arg && arg.categoryId;
+  const page = arg && arg.cursor ? Number(arg.cursor) : 1;
+  const cols = await channelsData();
+  const col = cols.find((c) => colId(c.columnName) === catId) || cols[0];
+  if (!col) return { items: [], next: null };
+  const all = (col.liveAddressList || []).filter((x) => x.webPlayable).map((x) => liveChannelItem(x, colId(col.columnName)));
+  const size = 100;
+  const items = all.slice((page - 1) * size, page * size);
+  return { items, next: all.length > page * size ? String(page + 1) : null };
+}
+export async function guide(arg) {
+  await null;
+  return []; // sin EPG en v1
+}
+export async function liveSearch(arg) {
+  const q = (typeof arg === "string" ? arg : (arg && arg.query) || "").toLowerCase();
+  const cols = await channelsData();
+  const out = [];
+  for (const c of cols) for (const x of c.liveAddressList || []) {
+    if (x.webPlayable && (x.channelName || "").toLowerCase().includes(q)) out.push(liveChannelItem(x, colId(c.columnName)));
+  }
+  return out.slice(0, 60);
+}
 export async function screen(c) { return stub("screen"); }
 export async function screenEvent(ev) { return stub("screenEvent"); }
 export async function widget() { return stub("widget"); }

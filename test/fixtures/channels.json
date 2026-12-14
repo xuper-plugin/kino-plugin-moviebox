@@ -1,0 +1,45 @@
+{
+ "success": true,
+ "data": {
+  "totalChannels": 3,
+  "liveColumnList": [
+   {
+    "columnName": "Deportes",
+    "liveAddressList": [
+     {
+      "channelCode": "flama_dazn_1",
+      "channelName": "DAZN 1 España FHD",
+      "category": "Deportes",
+      "logoUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/DAZN_Logo_Master.svg/512px-DAZN_Logo_Master.svg.png",
+      "playUrl": "/api/relay/sports/dazn_1.m3u8",
+      "webPlayable": true,
+      "isAlive": true
+     },
+     {
+      "channelCode": "flama_dsports",
+      "channelName": "DSports",
+      "category": "Deportes",
+      "logoUrl": "https://ipuntotv.com/IMAGES/Dsports-logo.jpg",
+      "playUrl": "/api/relay/sports/dsports.m3u8?s=1",
+      "webPlayable": true,
+      "isAlive": true
+     }
+    ]
+   },
+   {
+    "columnName": "Infantiles",
+    "liveAddressList": [
+     {
+      "channelCode": "magis_cyx_2AAA2B3B97023EEE7666",
+      "channelName": "Cartoon Network FHD",
+      "category": "Infantiles",
+      "logoUrl": "https://joqotx.p27i1en9.com/public/images/c5b1cf7d-1194-4ea2-bc5e-950972b685c4.png",
+      "playUrl": "/api/magis/live/cyx_2AAA2B3B97023EEE7666.m3u8?license=app_id%3Dcom.android.msandroid%26tag%3Dfree%26scheme%3Dmd5-01%26media_code%3Dcyx_2AAA2B3B97023EEE7666%26expired%3D1797893147%26token%3D49c2427bcb1a2646361327d236ff7df9",
+      "webPlayable": true,
+      "isAlive": true
+     }
+    ]
+   }
+  ]
+ }
+}
