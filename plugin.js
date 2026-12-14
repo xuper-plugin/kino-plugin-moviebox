@@ -241,12 +241,270 @@ async function resolveLive(ref) {
 
 
 // ==================== SCREEN: pantalla propia + historial + settings + widget (Task 8) ====================
-// Stub de "Seguir viendo" hasta Task 8 (home lo antepone si no es null).
-async function recentRow() { return null; }
+// Pantalla propia estilo archive (Scaffold immersive + pill/menú + carrusel + rails) adaptada a MovieBox.
+// screen() es vista pura (devuelve el árbol); screenEvent() reacciona y parchea el estado; Kino re-renderiza.
+// El estado guarda títulos en forma compacta (array) porque tiene tope de 64 KB.
+function log() { try { kino.log.apply(null, arguments); } catch (e) { /* noop */ } }
+const tw = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
+
+// ---- Ajustes y "Seguir viendo" (kino.storage) ----
+function audioPref() { return kino.config.get("audio") || "L"; }
+const MAX_SEEN = 40;
+function seenList() { try { const l = JSON.parse(kino.storage.get("seen1") || "[]"); return Array.isArray(l) ? l.filter((c) => Array.isArray(c) && typeof c[0] === "string") : []; } catch (e) { return []; } }
+function historyAdd(item) {
+  if (!item || !item.id) return;
+  const l = seenList().filter((c) => c[0] !== String(item.id));
+  l.unshift(sc(item));
+  try { kino.storage.set("seen1", JSON.stringify(l.slice(0, MAX_SEEN))); } catch (e) { /* storage lleno */ }
+}
+async function recentRow() {
+  const l = seenList();
+  if (!l.length) return null;
+  return { id: "seen", title: "Seguir viendo", items: l.map(scard) };
+}
+
+// ---- Mi lista (favoritos) ----
+const MAX_FAVS = 60;
+function favs() { try { const l = JSON.parse(kino.storage.get("favs") || "[]"); return Array.isArray(l) ? l.filter((c) => Array.isArray(c) && typeof c[0] === "string") : []; } catch (e) { return []; } }
+const saveFavs = (l) => { try { kino.storage.set("favs", JSON.stringify(l.slice(0, MAX_FAVS))); } catch (e) { /* lleno */ } };
+
+// ---- Forma compacta de un título en el estado: [id,title,year,kind,ref,poster,overview] ----
+const sc = (it) => [String(it.id), (it.title || "").slice(0, 80), it.year || "", it.kind || "movie", it.ref || String(it.id), it.poster || "", (it.overview || "").slice(0, 140)];
+const scard = (c) => compact({ id: c[0], ref: c[4] || c[0], title: c[1], kind: c[3], year: c[2] || undefined, poster: c[5] || undefined });
+const goTitle = (c) => ({ ref: c[4] || c[0], kind: c[3], id: c[0], title: c[1] });
+
+// ---- Layout / escalas (como archive) ----
+const dp = (v) => Math.min(400, Math.max(0, Math.round(Number(v)) || 0));
+function look(c) {
+  const insets = c.insets && typeof c.insets === "object" ? c.insets : {};
+  const caps = Array.isArray(c.caps) ? c.caps : [];
+  const tv = c.device === "tv";
+  return { tv, immersive: caps.includes("immersive") && !tv, top: dp(insets.top), bottom: dp(insets.bottom), left: dp(insets.left), right: dp(insets.right) };
+}
+const SIZES = [16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640];
+const SPACES = [0, 4, 8, 12, 16, 24, 32, 48];
+const snap = (n) => SIZES.find((x) => x >= n) || SIZES[SIZES.length - 1];
+const sp = (n) => SPACES.find((x) => x >= n) ?? 48;
+const PAD = { compact: 12, expanded: 24 };
+const GRID = { compact: 3, medium: 4, expanded: 6 };
+const HERO_H = { compact: 480, expanded: 400 };
+const PILL_H = 48;
+const FILL = { top: 0, left: 0, right: 0, bottom: 0 };
+const iconButton = (key, icon, es, en, onPressed) => ({ type: "IconButton", key, icon, ...tw(es, en, "labelText"), onPressed });
+const heading = (key, es, en) => ({ type: "Text", key, style: "h5", bold: true, ...tw(es, en) });
+const safeKey = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_");
+
+// ---- Secciones (tabs) ----
+const SECTIONS = [
+  { id: "peliculas", es: "Películas", en: "Movies", icon: "movie", pick: (it) => it.type === "movie" },
+  { id: "series", es: "Series", en: "Series", icon: "tv", pick: (it) => it.type === "tv" },
+  { id: "anime", es: "Anime", en: "Anime", icon: "star", pick: (it) => it.type === "anime" },
+  { id: "doramas", es: "Doramas", en: "Doramas", icon: "favorite", kind: "doramas" },
+  { id: "envivo", es: "TV en vivo", en: "Live TV", icon: "live_tv", kind: "live" },
+  { id: "deportes", es: "Deportes", en: "Sports", icon: "sports_soccer", kind: "sports" },
+  { id: "list", es: "Mi lista", en: "My list", icon: "heart", kind: "list" },
+];
+const sectionOf = (id) => SECTIONS.find((s) => s.id === id) || SECTIONS[0];
+
+// ---- Carga de datos por sección (solo en screenEvent) ----
+let _homeCache = null;
+async function vodHomeData() { if (!_homeCache) { const r = await apiPost("api/vod/home", {}); _homeCache = (r && r.data) || {}; } return _homeCache; }
+
+// El estado tiene tope de 64 KB: capamos ítems por fila y nº de filas (como archive, RAIL_SIZE 20).
+const RAIL_SIZE = 20, MAX_RAILS = 12, LIVE_PER_COL = 18, MAX_EVENTS = 30;
+async function loadVod(sec) {
+  const d = await vodHomeData();
+  const hero = (d.recommends || []).filter(sec.pick).slice(0, 5).map((it) => sc(toItem(it)));
+  const rails = [];
+  if (sec.id === "peliculas") { const r = await recentRow(); if (r) rails.push({ id: "seen", title: r.title, items: r.items.slice(0, RAIL_SIZE).map((card) => [card.id, card.title, card.year || "", card.kind, card.ref, card.poster || "", ""]) }); }
+  (d.shelves || []).forEach((s, i) => {
+    const items = (s.items || []).filter(sec.pick).slice(0, RAIL_SIZE).map((it) => sc(toItem(it)));
+    if (items.length) rails.push({ id: "r" + i, title: s.title || s.name || "", items });
+  });
+  return { hero, rails: rails.slice(0, MAX_RAILS) };
+}
+async function loadDoramas() {
+  const rows = await doramasRows();
+  const hero = (rows[0] ? rows[0].items : []).slice(0, 5).map(sc);
+  return { hero, rails: rows.slice(0, MAX_RAILS).map((r, i) => ({ id: "dr" + i, title: r.title, items: r.items.slice(0, RAIL_SIZE).map(sc) })) };
+}
+async function loadLive() {
+  const cols = await channelsData();
+  const groups = cols.filter((c) => (c.liveAddressList || []).some((x) => x.webPlayable)).map((c, i) => ({
+    id: "lv" + i, title: c.columnName,
+    items: (c.liveAddressList || []).filter((x) => x.webPlayable).slice(0, LIVE_PER_COL).map((x) => [x.channelCode, x.channelName || "", "", "live", "live:" + enc(x.channelCode), x.logoUrl || "", ""]),
+  }));
+  return { live: true, groups };
+}
+async function loadSports() {
+  const { eventos } = await sportsData();
+  // Solo lo que la pantalla pinta (sin enlaces/campos grandes): cabe en el estado.
+  const slim = (eventos || []).slice(0, MAX_EVENTS).map((e) => compact({ local: e.local, visitante: e.visitante, liga: e.liga, matchId: e.matchId, localLogo: e.localLogo, visitanteLogo: e.visitanteLogo, marcador: e.marcador }));
+  return { sports: true, eventos: slim };
+}
+
+async function loadSection(id) {
+  const sec = sectionOf(id);
+  if (sec.kind === "list") return { list: true };
+  if (sec.kind === "doramas") return loadDoramas();
+  if (sec.kind === "live") return loadLive();
+  if (sec.kind === "sports") return loadSports();
+  return loadVod(sec);
+}
+
+const LOADED = [{ hide: "tabLoading" }, { show: "homeScroll" }];
+const LOADING = [{ show: "tabLoading" }, { hide: "homeScroll" }];
+async function tabPatch(id) {
+  try { return { state: { tab: id, data: { tab: id, ...(await loadSection(id)) }, error: false, slide: 0 }, ui: LOADED }; }
+  catch (e) { log("tab failed", id, e.message); return { state: { tab: id, data: null, error: true }, ui: LOADED }; }
+}
+
+// ---- Piezas del árbol ----
+const railSkeleton = (n) => ({ type: "Column", key: "skel" + n, gap: 8, children: [
+  { type: "Skeleton", shape: "line", width: 120 },
+  { type: "Row", gap: 12, sizes: ["compact"], children: [1, 2, 3].map((i) => ({ type: "Skeleton", shape: "card", key: "sk" + n + "c" + i, flex: 1 })) },
+  { type: "Row", gap: 12, sizes: ["medium", "expanded"], children: [1, 2, 3, 4, 5, 6].map((i) => ({ type: "Skeleton", shape: "card", key: "sk" + n + "w" + i, flex: 1 })) },
+] });
+const heroSkeleton = (key) => ({ type: "Skeleton", key, shape: "block", height: HERO_H });
+const failure = (key, retryEvent) => ({ type: "Column", key, gap: 12, crossAxisAlignment: "center", padding: 16, children: [
+  { type: "errorState", key: key + "S", icon: "warning", ...tw("No pudimos cargar", "We could not load this", "title"), ...tw("Revisa tu conexión e inténtalo otra vez.", "Check your connection and try again.") },
+  { type: "ElevatedButton", key: key + "R", icon: "refresh", ...tw("Reintentar", "Try again", "labelText"), onPressed: { event: retryEvent } },
+] });
+const emptyTile = (key, icon, es, en, tEs, tEn) => ({ type: "emptyState", key, icon, ...tw(es, en, "title"), ...tw(tEs, tEn) });
+
+const rail = (r) => ({ type: "titleRail", size: { compact: "small", medium: "medium", expanded: "medium" }, key: "rail-" + safeKey(r.id), title: r.title, titleEn: r.title, items: r.items.map(scard) });
+
+function slide(c, i, L) {
+  const kind = c[3] === "series" ? ["Serie", "Series"] : ["Película", "Film"];
+  const sideL = sp(20 + L.left), sideR = sp(20 + L.right);
+  return { type: "Stack", key: "slide-" + safeKey(c[0]), h: HERO_H, onTap: { go: { title: goTitle(c) } }, children: [
+    { type: "Image", key: "slideImg-" + safeKey(c[0]), url: c[5], fit: "cover", h: HERO_H, alt: c[1], positioned: FILL },
+    { type: "Column", key: "slideText-" + safeKey(c[0]), gap: 12, padding: 16, radius: "large", background: "surface", positioned: { left: sideL, right: sideR, bottom: 16 }, children: [
+      { type: "Row", key: "slideTagBox-" + safeKey(c[0]), alignSelf: "start", padding: { x: 8, y: 4 }, radius: "small", background: "primary", children: [{ type: "Text", key: "slideTag-" + safeKey(c[0]), style: "label", bold: true, ...tw("DESTACADO #" + (i + 1), "FEATURED #" + (i + 1)) }] },
+      { type: "Text", key: "slideTitle-" + safeKey(c[0]), style: "h1", bold: true, maxLines: 2, text: c[1] },
+      { type: "Text", key: "slideSub-" + safeKey(c[0]), style: "caption", color: "muted", maxLines: 1, text: [kind[0], c[2]].filter(Boolean).join(" · "), textEn: [kind[1], c[2]].filter(Boolean).join(" · ") },
+      { type: "Row", key: "slideButtons-" + safeKey(c[0]), gap: 8, crossAxisAlignment: "center", children: [
+        { type: "ElevatedButton", key: "watch-" + safeKey(c[0]), flex: 1, icon: "play", ...tw("Ver ahora", "Watch now", "labelText"), onPressed: { go: { play: goTitle(c) } } },
+        { type: "TextButton", key: "info-" + safeKey(c[0]), ...tw("Más info", "More info", "labelText"), onPressed: { go: { title: goTitle(c) } } },
+      ] },
+    ] },
+  ] };
+}
+function heroNode(hero, state, L) {
+  const pages = hero.map((c, i) => slide(c, i, L));
+  const at = Math.min(Math.max(Number(state.slide) || 0, 0), hero.length - 1);
+  const inList = favs().some((f) => f[0] === hero[at][0]);
+  return [
+    hero.length === 1 ? pages[0] : { type: "PageView", key: "hero" + hero.length, h: HERO_H, autoPlayMs: 6000, onPageChanged: "slide", children: pages },
+    { type: "Row", key: "heroActions", mainAxisAlignment: "end", children: [
+      { type: "TextButton", key: "fav", icon: inList ? "check" : "add", ...(inList ? tw("En Mi lista", "In My list", "labelText") : tw("Añadir a Mi lista", "Add to My list", "labelText")), onPressed: { event: "fav", arg: hero[at][0] } },
+    ] },
+  ];
+}
+
+// Canales en vivo: grid de logos; al tocar, reproduce vía resolve(live:<code>).
+function liveGrid(groups) {
+  const cell = (c) => ({ type: "Column", key: "ch-" + safeKey(c[0]), gap: 4, onTap: { go: { play: { ref: c[4], kind: "live", id: c[0], title: c[1] } } }, children: [
+    { type: "Image", key: "chImg-" + safeKey(c[0]), url: c[5] || undefined, aspect: "16:9", fit: "contain", radius: "medium", background: "surfaceVariant", alt: c[1] },
+    { type: "Text", key: "chName-" + safeKey(c[0]), style: "caption", maxLines: 1, textAlign: "center", text: c[1] },
+  ] });
+  return groups.map((g, i) => ({ type: "Column", key: "lvcol" + i, gap: 8, children: [heading("lvh" + i, g.title, g.title), { type: "GridView", key: "lvgrid" + i, columns: GRID, gap: 12, children: g.items.map(cell) }] }));
+}
+
+// Deportes: lista de eventos con marcador en vivo (info; sin reproducir en v1).
+function sportsNodes(data) {
+  const evs = (data.eventos || []).slice(0, 40);
+  if (!evs.length) return [emptyTile("noSports", "sports_soccer", "Sin eventos", "No events", "No hay eventos deportivos ahora.", "No sports events right now.")];
+  const row = (e, i) => {
+    const m = e.marcador;
+    const score = m ? m.local + " - " + m.visitante : "";
+    const sub = [e.liga, m && m.estado === "live" ? "EN VIVO" : null].filter(Boolean).join(" · ");
+    return { type: "ListTile", key: "ev" + i, title: e.local + " vs " + e.visitante + (score ? "  (" + score + ")" : ""), subtitle: sub || undefined,
+      leading: e.localLogo ? { type: "Image", key: "evl" + i, url: e.localLogo, width: 40, aspect: "1:1", fit: "contain", alt: "" } : undefined };
+  };
+  return [heading("sportsH", "Agenda deportiva", "Sports schedule"), ...evs.map(row)];
+}
+
+function pageNodes(state, tab, L) {
+  const side = { top: 0, bottom: 0, start: sp(16 + L.left), end: sp(16 + L.right) };
+  const gapTop = { type: "Spacer", key: "heroGap", h: snap(L.immersive ? L.top + 64 : 8) };
+  const rows = (children) => ({ type: "Column", key: "homeRows", gap: 24, padding: side, crossAxisAlignment: "stretch", children });
+  const end = { type: "Spacer", key: "homeEnd", h: snap(L.bottom + 16) };
+  const sec = sectionOf(tab);
+  if (sec.kind === "list") {
+    const mine = favs();
+    if (!mine.length) return [gapTop, rows([emptyTile("emptyList", "heart", "Tu lista está vacía", "Your list is empty", "Pulsa «Añadir a Mi lista» en el carrusel.", "Press “Add to My list” in the carousel.")]), end];
+    return [gapTop, rows([heading("listTitle", "Mi lista", "My list"), ...mine.map((c) => ({ type: "Row", key: "favRow-" + safeKey(c[0]), crossAxisAlignment: "center", children: [
+      { type: "ListTile", key: "fav-" + safeKey(c[0]), flex: 1, title: c[1], subtitle: c[2] || undefined, leading: { type: "Image", key: "favImg-" + safeKey(c[0]), url: c[5] || undefined, width: 48, aspect: "2:3", alt: c[1] }, onTap: { go: { title: goTitle(c) } } },
+      iconButton("unfav-" + safeKey(c[0]), "delete", "Quitar de Mi lista", "Remove from My list", { event: "unfav", arg: c[0] }),
+    ] }))]), end];
+  }
+  if (state.error) return [gapTop, rows([failure("tabError", "retry")]), end];
+  const data = state.data && state.data.tab === tab ? state.data : null;
+  if (!data) return [heroSkeleton("heroSkeleton"), rows([railSkeleton(1), railSkeleton(2)]), end];
+  if (sec.kind === "live") return [gapTop, rows(data.groups && data.groups.length ? liveGrid(data.groups) : [emptyTile("noLive", "live_tv", "Sin canales", "No channels", "No hay canales disponibles ahora.", "No channels available now.")]), end];
+  if (sec.kind === "sports") return [gapTop, rows(sportsNodes(data)), end];
+  const out = [];
+  if (data.hero && data.hero.length) out.push(...heroNode(data.hero, state, L)); else out.push(gapTop);
+  const body = (data.rails || []).map(rail);
+  if (!body.length) body.push(emptyTile("emptyTab", "info", "Nada por aquí", "Nothing here", "Esta sección no tiene títulos todavía.", "This section has no titles yet."));
+  return [...out, rows(body), end];
+}
+
+// ---- Búsqueda ----
+const searchOpenOps = (L) => [...(L.tv ? [{ hide: "tvNav" }] : L.immersive ? [{ hide: "menuPill" }, { hide: "searchHolder" }] : []), { show: "searchBar" }, { show: "found" }, { focus: "q" }];
+const searchCloseOps = (L) => [{ hide: "searchBar" }, { hide: "found" }, { clear: "q" }, ...(L.tv ? [{ show: "tvNav" }] : L.immersive ? [{ show: "menuPill" }, { show: "searchHolder" }] : [])];
+const SEARCHING = { ui: [{ show: "searchLoading" }, { hide: "foundBody" }], event: "search" };
+const SEARCHED = [{ hide: "searchLoading" }, { show: "foundBody" }];
+function foundBody(state) {
+  if (state.searchError) return failure("searchError", "search");
+  if (!Array.isArray(state.found)) return { type: "Text", key: "searchHint", color: "muted", padding: 16, ...tw("Escribe un título y pulsa buscar.", "Type a title and press search.") };
+  if (!state.found.length) return emptyTile("noResults", "search", "Sin resultados", "No results", "Prueba con otro título.", "Try another title.");
+  return { type: "titleGrid", key: "foundGrid", columns: GRID, items: state.found.map(scard) };
+}
+
+function mainView(c) {
+  const state = c.state || {};
+  const L = look(c);
+  const tabs = SECTIONS.map((s) => s.id);
+  const tab = tabs.includes(state.tab) ? state.tab : tabs[0];
+  const headH = snap(L.tv ? 64 : L.immersive ? L.top + 8 + PILL_H + 8 : 64);
+  const topPad = L.immersive ? L.top + 8 : 8;
+  const close = { ui: searchCloseOps(L), event: "searchClosed" };
+  const search = { ui: searchOpenOps(L), event: "searchOpened" };
+  const pill = { type: "Row", key: "menuPill", gap: 4, crossAxisAlignment: "center", padding: { top: 0, bottom: 0, start: 16, end: 8 }, h: PILL_H, radius: "full", background: "surface", onTap: "menu", ...tw("Menú", "Menu", "tooltip"), positioned: { top: topPad, left: L.left + 12 }, children: [
+    { type: "Text", key: "pillName", style: "h5", bold: true, maxLines: 1, text: "MovieBox" }, { type: "Icon", key: "pillChevron", name: "expand_more" },
+  ] };
+  const searchHolder = { type: "Stack", key: "searchHolder", w: PILL_H, h: PILL_H, radius: "full", background: "surface", positioned: { top: topPad, right: L.right + 56 }, children: [iconButton("searchButton", "search", "Buscar", "Search", search)] };
+  const tvNav = { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", positioned: { top: 8, left: 48, right: 48 }, children: [
+    { type: "Text", key: "tvName", style: "h4", maxLines: 1, text: "MovieBox" },
+    { type: "TabBar", key: "tvTabs", flex: 1, divider: false, value: tab, onChanged: { ui: LOADING, event: "tab" }, tabs: SECTIONS.map((s) => ({ value: s.id, ...tw(s.es, s.en, "label") })) },
+    iconButton("tvSearch", "search", "Buscar", "Search", search),
+  ] };
+  const searchBar = { type: "Row", key: "searchBar", hidden: true, gap: 4, crossAxisAlignment: "center", h: PILL_H, radius: "full", background: "surface", padding: { top: 0, bottom: 0, start: 4, end: 8 }, positioned: { top: L.tv ? 8 : topPad, left: L.tv ? 48 : L.left + 12, right: L.tv ? 48 : L.right + 64 }, children: [
+    iconButton("closeSearch", "arrow_back", "Cerrar búsqueda", "Close search", close),
+    { type: "TextField", key: "q", flex: 1, kind: "search", maxLength: 200, ...tw("Buscar en MovieBox", "Search MovieBox", "hintText"), onSubmitted: SEARCHING, trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel"), onTrailingTap: SEARCHING },
+  ] };
+  const page = { type: "SingleChildScrollView", key: "homeScroll", positioned: L.tv ? { top: headH, left: 0, right: 0, bottom: 0 } : FILL, children: pageNodes(state, tab, L) };
+  const loading = { type: "SingleChildScrollView", key: "tabLoading", hidden: true, positioned: L.tv ? { top: headH, left: 0, right: 0, bottom: 0 } : FILL, children: [heroSkeleton("loadingHero"), { type: "Column", key: "loadingRows", gap: 24, padding: PAD, children: [railSkeleton(7), railSkeleton(8)] }] };
+  const found = { type: "Column", key: "found", hidden: true, background: "surface", positioned: FILL, children: [
+    { type: "Spacer", key: "foundTop", h: headH },
+    { type: "SingleChildScrollView", key: "foundScroll", flex: 1, padding: PAD, children: [{ type: "Column", key: "searchLoading", hidden: true, children: [railSkeleton(9)] }, { type: "Column", key: "foundBody", children: [foundBody(state)] }] },
+  ] };
+  const floating = L.tv ? [tvNav] : L.immersive ? [pill, searchHolder] : [];
+  const appBar = { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("close", "close", "Cerrar", "Close", { go: { close: true } }), title: { type: "Text", key: "brand", style: "h4", maxLines: 1, text: "MovieBox" }, actions: [iconButton("menuButton", "list", "Menú", "Menu", "menu"), iconButton("searchButton2", "search", "Buscar", "Search", search), iconButton("settingsButton", "settings", "Ajustes", "Settings", "openSettings")] };
+  return { type: "Scaffold", ...(L.immersive ? { immersive: true } : {}), ...(state.searching ? { onBack: close } : {}), ...(L.immersive || L.tv ? {} : { appBar }), body: { type: "Stack", key: "cine", children: [page, loading, found, ...floating, searchBar] } };
+}
+
+function settingsView() {
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("back", "arrow_back", "Volver", "Back", "back"), ...tw("Ajustes", "Settings", "title") },
+    body: { type: "SingleChildScrollView", key: "settings-page", padding: PAD, gap: 12, children: [
+      { type: "Text", key: "settingsHint", color: "muted", ...tw("Idioma de audio y calidad preferidos.", "Preferred audio language and quality.") },
+      { type: "settings", key: "form" },
+    ] } };
+}
 
 // ==================== EXPORTS del contrato ====================
-const stub = (name) => { throw kino.error("unavailable", `stub: ${name}`); };
-
 export async function search(query) {
   const q = typeof query === "string" ? query : (query && query.q) || "";
   if (!q.trim()) return [];
@@ -303,8 +561,10 @@ export async function episodes(ref) {
 export async function resolve(ref) {
   const scheme = String(ref).split(":")[0];
   if (scheme === "dorama") return resolveDorama(ref);
-  if (scheme === "live") return resolveLive(ref);
-  return resolveVod(ref);
+  if (scheme === "live") return resolveLive(ref); // los canales no van a "Seguir viendo"
+  const s = await resolveVod(ref);
+  try { const d = decodeRef(ref); if (d.tmdbId) historyAdd({ id: d.tmdbId, ref, title: d.title, kind: d.type === "tv" ? "series" : "movie", year: d.year }); } catch (e) { /* best-effort */ }
+  return s;
 }
 
 // El reproductor pide los headers del stream firmado; aquí sí vale kino.secret (va aparte de los demás exports).
@@ -341,9 +601,66 @@ export async function liveSearch(arg) {
   }
   return out.slice(0, 60);
 }
-export async function screen(c) { return stub("screen"); }
-export async function screenEvent(ev) { return stub("screenEvent"); }
-export async function widget() { return stub("widget"); }
+export async function screen(c) {
+  const ctx = c && typeof c === "object" ? c : {};
+  const name = ctx.route && ctx.route.name;
+  if (name === "settings") return settingsView();
+  return mainView(ctx);
+}
+
+export async function screenEvent(ev) {
+  const e = ev && typeof ev === "object" ? ev : {};
+  const state = e.state || {};
+  const tabs = SECTIONS.map((s) => s.id);
+  switch (e.name) {
+    case "open":
+      return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
+    case "tab": { const id = e.arg || e.value; return tabs.includes(id) ? tabPatch(id) : null; }
+    case "menu":
+      return { menu: { title: "MovieBox", items: [
+        ...SECTIONS.map((s) => ({ label: s.es, labelEn: s.en, icon: s.icon, onTap: { ui: LOADING, event: "tab", arg: s.id } })),
+        { label: "Ajustes", labelEn: "Settings", icon: "settings", onTap: "openSettings" },
+      ] } };
+    case "retry":
+      return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
+    case "slide":
+      return { state: { slide: Number(e.value) || 0 } };
+    case "fav":
+    case "unfav": {
+      const list = favs();
+      const has = list.some((f) => f[0] === e.arg);
+      const hero = state.data && Array.isArray(state.data.hero) ? state.data.hero : [];
+      const item = hero.find((c) => c[0] === e.arg);
+      if (e.name === "unfav" || has) saveFavs(list.filter((f) => f[0] !== e.arg));
+      else if (item) saveFavs([item.slice(0, 7), ...list]);
+      return { state: { favs: (Number(state.favs) || 0) + 1 }, toast: has || e.name === "unfav" ? { text: "Quitado de Mi lista", textEn: "Removed from My list" } : { text: "Añadido a Mi lista", textEn: "Added to My list" } };
+    }
+    case "searchOpened":
+      return { state: { searching: true } };
+    case "searchClosed":
+      return { state: { searching: false, found: null, searchQ: null, searchError: false } };
+    case "search": {
+      const text = String(e.arg || e.value || (state.inputs && state.inputs.q) || "").trim();
+      if (!text) return { toast: { text: "Escribe qué buscar", textEn: "Type what to look for" }, ui: SEARCHED };
+      try { const found = await search({ q: text }); return { state: { found: found.slice(0, 60).map(sc), searchQ: text, searchError: false }, ui: SEARCHED }; }
+      catch (err) { log("screen search failed", err.message); return { state: { found: null, searchQ: text, searchError: true }, ui: SEARCHED }; }
+    }
+    case "openSettings":
+      return { route: { push: "settings" } };
+    case "back":
+      return { route: { pop: true } };
+    default:
+      return null;
+  }
+}
+
+export async function widget() {
+  try {
+    const d = await vodHomeData();
+    const recs = (d.recommends || []).filter((it) => it.type === "movie").slice(0, 6);
+    return { title: "MovieBox", items: recs.map((it) => { const t = toItem(it); return compact({ title: (t.title || "").slice(0, 60), subtitle: t.year ? String(t.year).slice(0, 60) : undefined, image: t.poster, ref: t.ref, kind: "movie" }); }) };
+  } catch (e) { return { title: "MovieBox", items: [] }; }
+}
 
 // Helpers expuestos solo para los tests (Kino nunca los llama).
-export const _t = { apiGet, apiPost, withQuery, toItem, toRow, posterUrl, vodRef, epRef, decodeRef, isSeriesItem, overviewOf, compact, doramaItem, doramasRows, sportsData, sportsStandings };
+export const _t = { apiGet, apiPost, withQuery, toItem, toRow, posterUrl, vodRef, epRef, decodeRef, isSeriesItem, overviewOf, compact, doramaItem, doramasRows, sportsData, sportsStandings, historyAdd, recentRow, audioPref, sc, scard };
