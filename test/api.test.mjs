@@ -76,3 +76,9 @@ test("apiGet sends the app headers and returns parsed JSON", async () => {
   assert.equal(seen.headers["X-Bettix-Key"], "SECRET:apiKey");
   assert.deepEqual(out, { success: true });
 });
+
+test("toItem with a null tmdbId does not write 'null' into the ref", () => {
+  const it = _t.toItem({ id: "4251622E244544CFA1CF3AA2E98D24D9", tmdbId: null, type: "movie", kind: "movie", isSeries: false, title: "La odisea" });
+  assert.ok(!it.ref.includes(":null:"), "sin ':null:' en el ref: " + it.ref);
+  assert.equal(_t.decodeRef(it.ref).tmdbId, "", "tmdbId vacío -> resolveVod dará error claro");
+});

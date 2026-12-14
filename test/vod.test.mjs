@@ -53,3 +53,13 @@ test("browse pages a q: ref over search (no next under 30 results)", async () =>
   assert.ok(Array.isArray(page.items) && page.items.length >= 1);
   assert.ok(page.next == null, "sin next con <30 resultados (null o undefined)");
 });
+
+test("home caps a shelf to at most 30 items (big catalog)", async () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ id: "gdrive-" + i, tmdbId: String(1000 + i), type: "movie", title: "Peli " + i, year: "2026", poster: "https://image.tmdb.org/p/x.jpg" }));
+  const bigHome = JSON.stringify({ success: true, data: { shelves: [{ title: "Enorme", type: "movie", items: many }] } });
+  const fetchImpl = async (url) => new URL(url).pathname === "/api/vod/home"
+    ? new Response(bigHome, { status: 200, headers: { "content-type": "application/json" } })
+    : new Response("{}", { status: 404 });
+  const rows = await run("home", [], {}, fetchImpl);
+  assert.ok(rows[0].items.length <= 30, "fila capada (<=30), fue " + rows[0].items.length);
+});

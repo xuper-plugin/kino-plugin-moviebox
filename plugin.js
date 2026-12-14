@@ -518,7 +518,7 @@ export async function home() {
   const recent = await recentRow();
   if (recent) rows.push(recent);
   (data.shelves || []).forEach((shelf, i) => {
-    const items = (shelf.items || []).map(toItem);
+    const items = (shelf.items || []).slice(0, 30).map(toItem); // cap por fila: el catálogo real trae cientos de ítems por shelf
     if (items.length) rows.push({ id: shelfId(i), title: shelf.title || shelf.name || "", items });
   });
   return rows.slice(0, 20);
