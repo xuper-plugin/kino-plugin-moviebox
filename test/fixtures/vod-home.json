@@ -1,0 +1,117 @@
+{
+  "success": true,
+  "data": {
+    "version": "2026.09.02-master",
+    "recommends": [
+      {
+        "id": "rec-1368337",
+        "tmdbId": "1368337",
+        "type": "movie",
+        "title": "La Odisea",
+        "name": "La Odisea",
+        "originalTitle": "The Odyssey",
+        "year": "2026",
+        "rating": "8.0",
+        "quality": "1080P FHD • Audio Dual",
+        "genres": [
+          "Aventura",
+          "Acción",
+          "Fantasía",
+          "Drama"
+        ],
+        "desc": "Odiseo, el legendario rey de Ítaca, emprende un largo y peligroso viaje de regreso a casa tras la guerra de Troya. A lo largo de su travesía, se ve obligado a enfrentarse a los caprichos de los dioses, a monstruos mitológicos y a pruebas que ponen a prueba su astucia y su humanidad hasta el límite.",
+        "synopsis": "Odiseo, el legendario rey de Ítaca, emprende un largo y peligroso viaje de regreso a casa tras la guerra de Troya. A lo largo de su travesía, se ve obligado a enfrentarse a los caprichos de los dioses, a monstruos mitológicos y a pruebas que ponen a prueba su astucia y su humanidad hasta el límite.",
+        "backdrop": "https://image.tmdb.org/t/p/original/twiVn9oFXOVR0uoYgawyEBlnFu8.jpg",
+        "poster": "https://image.tmdb.org/t/p/w500/sRxbUe5FB25Gde0e2FnwwSckpXb.jpg",
+        "filename": "La.Odisea.2026.1080p-Dual-Lat.mp4"
+      }
+    ],
+    "shelves": [
+      {
+        "title": "Estrenos y Novedades",
+        "type": "movie",
+        "items": [
+          {
+            "id": "rec-1368337",
+            "tmdbId": "1368337",
+            "type": "movie",
+            "title": "La Odisea",
+            "name": "La Odisea",
+            "originalTitle": "The Odyssey",
+            "year": "2026",
+            "rating": "8.0",
+            "quality": "1080P FHD • Audio Dual",
+            "genres": [
+              "Aventura",
+              "Acción",
+              "Fantasía",
+              "Drama"
+            ],
+            "desc": "Odiseo, el legendario rey de Ítaca, emprende un largo y peligroso viaje de regreso a casa tras la guerra de Troya. A lo largo de su travesía, se ve obligado a enfrentarse a los caprichos de los dioses, a monstruos mitológicos y a pruebas que ponen a prueba su astucia y su humanidad hasta el límite.",
+            "synopsis": "Odiseo, el legendario rey de Ítaca, emprende un largo y peligroso viaje de regreso a casa tras la guerra de Troya. A lo largo de su travesía, se ve obligado a enfrentarse a los caprichos de los dioses, a monstruos mitológicos y a pruebas que ponen a prueba su astucia y su humanidad hasta el límite.",
+            "backdrop": "https://image.tmdb.org/t/p/original/twiVn9oFXOVR0uoYgawyEBlnFu8.jpg",
+            "poster": "https://image.tmdb.org/t/p/w500/sRxbUe5FB25Gde0e2FnwwSckpXb.jpg",
+            "filename": "La.Odisea.2026.1080p-Dual-Lat.mp4"
+          },
+          {
+            "id": "rec-demon-slayer",
+            "tmdbId": "85937",
+            "type": "anime",
+            "title": "Demon Slayer: Kimetsu no Yaiba",
+            "name": "Demon Slayer: Kimetsu no Yaiba",
+            "year": "2024",
+            "rating": "9.2",
+            "quality": "1080P FHD",
+            "desc": "Tanjiro y sus compañeros enfrentan a las Lunas Demoníacas en el Entrenamiento Hashira.",
+            "backdrop": "https://image.tmdb.org/t/p/original/nTvM4mhqZlHIvUkIvdUdUR9vgNT.jpg",
+            "poster": "https://image.tmdb.org/t/p/w500/xUfRZu2mi8jH6SzQEJGP6tjBuYj.jpg"
+          }
+        ]
+      },
+      {
+        "title": "Series Completas",
+        "type": "tv",
+        "items": [
+          {
+            "id": "gdrive-97645",
+            "tmdbId": "97645",
+            "type": "tv",
+            "title": "Solar Opposites",
+            "name": "Solar Opposites",
+            "year": "2020 - 2024",
+            "rating": "8.1",
+            "quality": "1080P FHD VIP",
+            "desc": "Serie completa (6 Temporadas • 60 Episodios). Una familia alienígena se estrella en la Tierra y debe refugiarse en la clase media estadounidense en este éxito animado de Justin Roiland y Mike McMahan.",
+            "backdrop": "https://image.tmdb.org/t/p/original/1cVt0Tm7erwYT5lyae9vUkPr4XY.jpg",
+            "poster": "https://image.tmdb.org/t/p/w500/nuBD4dlO7gfg4RhW0sS0pTeiYRc.jpg",
+            "isAiring": false,
+            "seasons": 6,
+            "seasonsData": [
+              {
+                "season": 1,
+                "name": "Temporada 1",
+                "episodes": 8,
+                "episodeList": [
+                  {
+                    "episode": 1,
+                    "title": "Episodio 1"
+                  },
+                  {
+                    "episode": 2,
+                    "title": "Episodio 2"
+                  }
+                ]
+              }
+            ],
+            "lastEpisodeAired": {
+              "season": 6,
+              "episode": 10,
+              "name": "Episodio 10",
+              "airDate": "2025-10-13"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
