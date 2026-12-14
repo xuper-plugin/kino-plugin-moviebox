@@ -1,0 +1,31 @@
+{
+ "version": 1,
+ "shelves": [
+  {
+   "id": "db_front_-2328789236493752231",
+   "title": "DramaBox: Imperdibles",
+   "items": [
+    {
+     "id": "db_41000102982",
+     "title": "Ojalá Fueras Tú",
+     "coverUrl": "https://thwztchapter.dramaboxdb.com/data/cppartner/4x1/41x0/410x0/41000103400/41000103400.jpg@w=240&h=400",
+     "synopsis": "Obligada por una alianza familiar, Isabel se casa con un desconocido llamado Jared. A pesar de llevar un año casados, sus encuentros eran tan escasos que apenas recordaban sus caras. Mientras Isabel se desenvolvía en su nueva vida laboral, inesperadamente se enamoró profundamente de su jefe, el multimillonario Lorenzo Bellini. A través de una serie de giros inesperados, Isabel se quedó atónita al descubrir que el cautivador Lorenzo era, de hecho, su marido Jared...",
+     "totalEpisodes": 78,
+     "tags": [],
+     "firstChapterId": null,
+     "readCount": 11508
+    },
+    {
+     "id": "db_41000119953",
+     "title": "Reina mamá: La sangre manda",
+     "coverUrl": "https://thwztchapter.dramaboxdb.com/data/cppartner/4x1/41x0/410x0/41000120048/41000120048.jpg@w=240&h=400",
+     "synopsis": "En la fiesta de aniversario de sus padres, la exitosa presidenta de una compañía es confundida por una don nadie de clase baja, acusan de ser falso a su regalo con diamantes ¡e incluso le expulsan de la mesa!",
+     "totalEpisodes": 63,
+     "tags": [],
+     "firstChapterId": null,
+     "readCount": 15494
+    }
+   ]
+  }
+ ]
+}

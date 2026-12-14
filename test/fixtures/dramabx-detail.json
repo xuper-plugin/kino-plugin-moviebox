@@ -1,0 +1,48 @@
+{
+ "success": true,
+ "data": {
+  "id": "db_41000102982",
+  "title": "Ojalá Fueras Tú",
+  "coverUrl": "https://thwztchapter.dramaboxdb.com/data/cppartner/4x1/41x0/410x0/41000103400/41000103400.jpg@w=240&h=400",
+  "synopsis": "Obligada por una alianza familiar, Isabel se casa con un desconocido llamado Jared. A pesar de llevar un año casados, sus encuentros eran tan escasos que apenas recordaban sus caras. Mientras Isabel se desenvolvía en su nueva vida laboral, inesperadamente se enamoró profundamente de su jefe, el multimillonario Lorenzo Bellini. A través de una serie de giros inesperados, Isabel se quedó atónita al descubrir que el cautivador Lorenzo era, de hecho, su marido Jared...",
+  "totalEpisodes": 78,
+  "tags": [
+   "Love After Marriage",
+   "Matrimonio por Contrato",
+   "Romántica",
+   "Billionaire"
+  ],
+  "readCount": 2593400,
+  "needsHarvest": false,
+  "cachedStreams": 78,
+  "episodes": [
+   {
+    "chapterId": "568932236",
+    "serialNumber": 1,
+    "title": "Capítulo 1",
+    "thumbnailUrl": "https://thwztchapter.dramaboxdb.com/data/cppartner/4x1/41x0/410x0/41000103400/41000103400.jpg@w=240&h=400",
+    "durationSeconds": 90,
+    "videoUrl": "https://api-tv.cinebetix.com/api/dramabx/stream.mp4?id=db_41000102982&chapter=568932236&token=btx_sec_7a81c4e92d05f3b148c2e680dae4b219",
+    "hasStream": true
+   },
+   {
+    "chapterId": "568932237",
+    "serialNumber": 2,
+    "title": "Capítulo 2",
+    "thumbnailUrl": "https://thwztchapter.dramaboxdb.com/data/cppartner/4x1/41x0/410x0/41000103400/41000103400.jpg@w=240&h=400",
+    "durationSeconds": 90,
+    "videoUrl": "https://api-tv.cinebetix.com/api/dramabx/stream.mp4?id=db_41000102982&chapter=568932237&token=btx_sec_7a81c4e92d05f3b148c2e680dae4b219",
+    "hasStream": true
+   },
+   {
+    "chapterId": "568932238",
+    "serialNumber": 3,
+    "title": "Capítulo 3",
+    "thumbnailUrl": "https://thwztchapter.dramaboxdb.com/data/cppartner/4x1/41x0/410x0/41000103400/41000103400.jpg@w=240&h=400",
+    "durationSeconds": 90,
+    "videoUrl": "https://api-tv.cinebetix.com/api/dramabx/stream.mp4?id=db_41000102982&chapter=568932238&token=btx_sec_7a81c4e92d05f3b148c2e680dae4b219",
+    "hasStream": true
+   }
+  ]
+ }
+}

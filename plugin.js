@@ -116,6 +116,33 @@ function subUrl(u) { return /^https?:/.test(u) ? u : API_BASE + u; }
 function qualityPref() { return kino.config.get("quality") || "auto"; }
 
 // ==================== DORAMAS (Task 5) ====================
+// DramaBx (api-tv). Catálogo con shelves; detalle con episodes; stream.m3u8 -> 302 a un MP4 en CDN
+// (header-free, URL firmada por Expires). kind "series". refs: dorama:<bookId> y dorama:ep:<bookId>:<chapter>.
+function doramaItem(x) {
+  return compact({ id: x.id, ref: "dorama:" + x.id, title: x.title || "", kind: "series", poster: x.coverUrl, overview: (x.synopsis || "").slice(0, 400) || undefined });
+}
+
+async function doramasRows() {
+  const c = await apiGet("api/dramabx/catalog.json");
+  const rows = [];
+  ((c && c.shelves) || []).forEach((s, i) => {
+    const items = (s.items || []).map(doramaItem);
+    if (items.length) rows.push({ id: "drama" + i, title: s.title || "", items });
+  });
+  return rows;
+}
+
+async function doramasEpisodes(ref) {
+  const p = String(ref).split(":");
+  const bookId = p[1] === "ep" ? p[2] : p[1];
+  if (!bookId) return { episodes: [] };
+  const d = await apiGet("api/dramabx/detail", { id: bookId });
+  const data = (d && d.data) || {};
+  const episodes = (data.episodes || []).map((e) => ({
+    season: 1, number: Number(e.serialNumber), ref: "dorama:ep:" + bookId + ":" + e.serialNumber, title: e.title || "Capítulo " + e.serialNumber,
+  }));
+  return { series: { title: data.title }, episodes };
+}
 
 // ==================== LIVE: canales + relay (Task 6) ====================
 
@@ -154,7 +181,18 @@ async function resolveVod(ref) {
   });
 }
 
-async function resolveDorama(ref) { return stub("resolveDorama"); }
+async function resolveDorama(ref) {
+  const p = String(ref).split(":");
+  const bookId = p[1] === "ep" ? p[2] : p[1];
+  const chapter = p[1] === "ep" ? p[3] : "1";
+  if (!bookId) throw kino.error("unavailable", "dorama sin id");
+  const streamUrl = withQuery(API_BASE + "/api/dramabx/stream.m3u8", { id: bookId, chapter });
+  const res = await kino.fetch(streamUrl, { headers: appHeaders(), redirect: "manual" });
+  const h = res.headers || {};
+  const loc = typeof h.get === "function" ? h.get("location") : (h.location || h.Location);
+  if (res.status >= 300 && res.status < 400 && loc) return { url: loc, mime: "video/mp4" }; // CDN firmado, sin header
+  throw kino.error(res.status === 404 ? "not_found" : "unavailable", "dorama HTTP " + res.status);
+}
 async function resolveLive(ref) { return stub("resolveLive"); }
 
 
@@ -198,6 +236,7 @@ export async function browse(ref, cursor) {
   return { items, next: all.length >= page * 30 ? String(page + 1) : undefined };
 }
 export async function episodes(ref) {
+  if (String(ref).startsWith("dorama:")) return doramasEpisodes(ref);
   const d = decodeRef(ref);
   if (d.type !== "tv") return { episodes: [] };
   let cid = d.contentId;
@@ -237,4 +276,4 @@ export async function screenEvent(ev) { return stub("screenEvent"); }
 export async function widget() { return stub("widget"); }
 
 // Helpers expuestos solo para los tests (Kino nunca los llama).
-export const _t = { apiGet, apiPost, withQuery, toItem, toRow, posterUrl, vodRef, epRef, decodeRef, isSeriesItem, overviewOf, compact };
+export const _t = { apiGet, apiPost, withQuery, toItem, toRow, posterUrl, vodRef, epRef, decodeRef, isSeriesItem, overviewOf, compact, doramaItem, doramasRows };
