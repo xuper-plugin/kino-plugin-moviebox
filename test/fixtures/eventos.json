@@ -1,0 +1,109 @@
+{
+ "actualizado": "2026-12-14T18:00:27-05:00",
+ "fuente": "agenda",
+ "eventos": [
+  {
+   "id": "agenda-44609",
+   "deporte": "Fútbol",
+   "liga": "Primera División (Chile)",
+   "inicio": "2026-12-14T17:00:00-06:00",
+   "local": "U. Católica",
+   "visitante": "Everton",
+   "matchId": "Y9982BGG",
+   "deporteApi": "football",
+   "localLogo": "https://static.flashscore.com/res/image/data/WUZXi2le-nRWWeW7h.png",
+   "visitanteLogo": "https://static.flashscore.com/res/image/data/CK0zQ5A6-futBA1p8.png",
+   "ligaSlug": "/futbol/chile/liga-de-primera/",
+   "enlaces": [
+    {
+     "nombre": "TNT Sports Premium CL",
+     "canal": "TNT SPORTS CHILE HD"
+    },
+    {
+     "nombre": "MAX",
+     "web": "https://tvf90.com/1.php?stream=max1",
+     "calidad": "576p"
+    },
+    {
+     "nombre": "TNT Sports Premium CL · Respaldo",
+     "web": "https://tvf90.com/1.php?stream=tntsportschile",
+     "calidad": "1080p"
+    },
+    {
+     "nombre": "TNT Sports Chile · Respaldo",
+     "web": "https://tvf90.com/1.php?stream=tntsportschile",
+     "calidad": "1080p"
+    }
+   ],
+   "prioridad": 2
+  },
+  {
+   "id": "agenda-44615",
+   "deporte": "Básquet",
+   "liga": "NBA",
+   "inicio": "2026-12-14T18:00:00-06:00",
+   "local": "Charlotte Hornets",
+   "visitante": "Toronto Raptors",
+   "matchId": "O2pOO4FU",
+   "deporteApi": "basketball",
+   "localLogo": "https://static.flashscore.com/res/image/data/ny5unNlC-ve2sWlEq.png",
+   "visitanteLogo": "https://static.flashscore.com/res/image/data/8tgmH0hT-dfaUavPf.png",
+   "ligaSlug": "/baloncesto/usa/nba/",
+   "enlaces": [
+    {
+     "nombre": "NBA Pass 1",
+     "canal": "NBA PASS 01"
+    },
+    {
+     "nombre": "NBA Eventos",
+     "canal": "NBA Eventos"
+    },
+    {
+     "nombre": "NBA FHD",
+     "canal": "NBA FHD"
+    },
+    {
+     "nombre": "NBA Pass 2",
+     "canal": "NBA PASS 02"
+    },
+    {
+     "nombre": "NBA Pass 3",
+     "canal": "NBA PASS 03"
+    },
+    {
+     "nombre": "NBA Pass 4",
+     "canal": "NBA PASS 04"
+    },
+    {
+     "nombre": "NBA Pass 5",
+     "canal": "NBA PASS 05"
+    },
+    {
+     "nombre": "NBA Pass 6",
+     "canal": "NBA PASS 06"
+    },
+    {
+     "nombre": "NBA Pass 7",
+     "canal": "NBA PASS 07"
+    },
+    {
+     "nombre": "NBA Pass 8",
+     "canal": "NBA PASS 08"
+    },
+    {
+     "nombre": "NBA Pass 9",
+     "canal": "NBA PASS 09"
+    },
+    {
+     "nombre": "NBA Pass 10",
+     "canal": "NBA PASS 10"
+    },
+    {
+     "nombre": "NBA",
+     "web": "https://tvf90.com/1.php?stream=nba03"
+    }
+   ],
+   "prioridad": 4
+  }
+ ]
+}

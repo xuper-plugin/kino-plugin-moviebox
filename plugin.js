@@ -161,6 +161,27 @@ function liveChannelItem(ch, catId) {
 }
 
 // ==================== SPORTS: datos para la pantalla (Task 7) ====================
+// Feeds JSON en cinebetix.com: deportes/eventos.json (agenda) + deportes/marcadores.json (mapa
+// matchId -> {estado,local,visitante}). Se unen por matchId. api/sports/standings para la tabla.
+async function sportsData() {
+  const [ev, mc] = await Promise.all([
+    apiGet("deportes/eventos.json", null, WEB_BASE).catch(() => ({})),
+    apiGet("deportes/marcadores.json", null, WEB_BASE).catch(() => ({})),
+  ]);
+  const scores = (mc && mc.marcadores) || {};
+  const eventos = ((ev && ev.eventos) || []).map((e) => compact({
+    id: e.id, deporte: e.deporte, liga: e.liga, inicio: e.inicio,
+    local: e.local, visitante: e.visitante, matchId: e.matchId,
+    localLogo: e.localLogo, visitanteLogo: e.visitanteLogo,
+    ligaSlug: e.ligaSlug, enlaces: e.enlaces, marcador: scores[e.matchId] || undefined,
+  }));
+  return { actualizado: ev && ev.actualizado, eventos };
+}
+
+async function sportsStandings(league) {
+  const r = await apiGet("api/sports/standings", { league, table: 1 }, WEB_BASE);
+  return (r && r.data) || r || null;
+}
 
 // ==================== RESOLVE router (Task 4) ====================
 // VOD: vod/sources (tmdbId+title+type+year[+season+episode]) -> fuente "direct" = MP4 progresivo en
@@ -325,4 +346,4 @@ export async function screenEvent(ev) { return stub("screenEvent"); }
 export async function widget() { return stub("widget"); }
 
 // Helpers expuestos solo para los tests (Kino nunca los llama).
-export const _t = { apiGet, apiPost, withQuery, toItem, toRow, posterUrl, vodRef, epRef, decodeRef, isSeriesItem, overviewOf, compact, doramaItem, doramasRows };
+export const _t = { apiGet, apiPost, withQuery, toItem, toRow, posterUrl, vodRef, epRef, decodeRef, isSeriesItem, overviewOf, compact, doramaItem, doramasRows, sportsData, sportsStandings };
