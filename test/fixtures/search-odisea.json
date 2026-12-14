@@ -1,0 +1,73 @@
+{
+  "items": [
+    {
+      "id": "4251622E244544CFA1CF3AA2E98D24D9",
+      "type": "movie",
+      "kind": "movie",
+      "isSeries": false,
+      "animacion": false,
+      "title": "La Odisea",
+      "originalTitle": "The Odyssey",
+      "year": 2026,
+      "rating": 8.4,
+      "poster": "/api/bfhd/img?id=4251622E244544CFA1CF3AA2E98D24D9&k=v&w=342",
+      "backdrop": "/api/bfhd/img?id=4251622E244544CFA1CF3AA2E98D24D9&k=b&w=1280",
+      "genres": [
+        "Acción",
+        "Aventura",
+        "Drama",
+        "Fantasía"
+      ],
+      "synopsis": "Tras la guerra de Troya, el héroe griego Odiseo regresa a Ítaca, Grecia, enfrentándose a figuras de la mitología griega como el Cíclope Polifemo, las Sirenas y Calipso.",
+      "seasons": 1,
+      "episodes": null,
+      "tmdbId": "1368337"
+    },
+    {
+      "id": "F80B2F4AF52E4FA19DB541F2031873AB",
+      "type": "movie",
+      "kind": "movie",
+      "isSeries": false,
+      "animacion": false,
+      "title": "La Odisea",
+      "originalTitle": "The Odyssey",
+      "year": 2026,
+      "rating": 8.4,
+      "poster": "/api/bfhd/img?id=F80B2F4AF52E4FA19DB541F2031873AB&k=v&w=342",
+      "backdrop": "/api/bfhd/img?id=F80B2F4AF52E4FA19DB541F2031873AB&k=b&w=1280",
+      "genres": [
+        "Acción",
+        "Aventura",
+        "Drama",
+        "Fantasía"
+      ],
+      "synopsis": "Tras la guerra de Troya, el héroe griego Odiseo regresa a Ítaca, Grecia, enfrentándose a figuras de la mitología griega como el Cíclope Polifemo, las Sirenas y Calipso.",
+      "seasons": 1,
+      "episodes": null,
+      "tmdbId": "1368337"
+    },
+    {
+      "id": "6177E1B6C30C45CFB133B3A5D083E350",
+      "type": "movie",
+      "kind": "movie",
+      "isSeries": false,
+      "animacion": false,
+      "title": "La odisea",
+      "originalTitle": "The Odyssey",
+      "year": 1997,
+      "rating": 7,
+      "poster": "/api/bfhd/img?id=6177E1B6C30C45CFB133B3A5D083E350&k=v&w=342",
+      "backdrop": "/api/bfhd/img?id=6177E1B6C30C45CFB133B3A5D083E350&k=b&w=1280",
+      "genres": [
+        "Aventura",
+        "Drama",
+        "Fantasía",
+        "Historia"
+      ],
+      "synopsis": "",
+      "seasons": 1,
+      "episodes": null,
+      "tmdbId": null
+    }
+  ]
+}

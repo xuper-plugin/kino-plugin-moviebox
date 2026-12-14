@@ -41,12 +41,21 @@ async function apiPost(path, body, base) {
 // ==================== MAP: respuestas API -> items Kino (Task 2) ====================
 const enc = encodeURIComponent, dec = decodeURIComponent;
 
-function isSeriesItem(x) { return x.type === "tv" || !!(x.seasonsData && x.seasonsData.length) || !!x.seasons; }
+// Dos shapes: vod/home (type movie/tv/anime, poster tmdb absoluto, id con prefijo) y bfhd/search
+// (type/kind movie/tv, isSeries/animacion bool, id = contentId hex, poster /api/bfhd/img relativo).
+function isSeriesItem(x) {
+  if (typeof x.isSeries === "boolean") return x.isSeries; // bfhd/search lo trae explícito (autoritativo)
+  return x.type === "tv" || x.kind === "tv" || x.kind === "series" || !!(x.seasonsData && x.seasonsData.length) || !!x.seasons;
+}
+function isAnimeItem(x) { return x.type === "anime" || x.animacion === true; }
 function vodType(x) { return isSeriesItem(x) ? "tv" : "movie"; }
+function contentIdOf(x) { return x.id && /^[0-9A-Fa-f]{16,}$/.test(x.id) ? x.id : (x.contentId || ""); }
 
 function posterUrl(u) {
   if (!u) return undefined;
-  return /^https?:/.test(u) ? u : "https://image.tmdb.org" + (u[0] === "/" ? u : "/" + u);
+  if (/^https?:/.test(u)) return u;
+  if (u.startsWith("/api/")) return WEB_BASE + u; // bfhd/img sirve el poster en cinebetix.com
+  return "https://image.tmdb.org" + (u[0] === "/" ? u : "/" + u);
 }
 
 function overviewOf(x) {
@@ -54,15 +63,16 @@ function overviewOf(x) {
   return t ? t.slice(0, 400) : undefined;
 }
 
-// ref VOD: lleva lo que vod/sources necesita (tmdbId, type, title, year, isAnime). Sin contentId: no existe en vod/home.
+// ref VOD: lleva lo que vod/sources necesita (tmdbId, type, title, year, isAnime) + contentId hex si lo
+// conocemos (items de search; en vod/home no viene). episodes() usa el contentId para bfhd/title.
 function vodRef(x) {
-  return ["vod", vodType(x), x.tmdbId, x.year || "", enc(x.title || x.name || ""), enc(x.originalTitle || ""), x.type === "anime" ? 1 : 0].join(":");
+  return ["vod", vodType(x), x.tmdbId, x.year || "", enc(x.title || x.name || ""), enc(x.originalTitle || ""), isAnimeItem(x) ? 1 : 0, contentIdOf(x)].join(":");
 }
 function epRef(x, season, episode) { return vodRef(x) + ":" + season + ":" + episode; }
 
 function decodeRef(ref) {
   const p = String(ref).split(":");
-  return { scheme: p[0], type: p[1], tmdbId: p[2], year: p[3] || "", title: dec(p[4] || ""), originalTitle: dec(p[5] || ""), isAnime: p[6] === "1", season: p[7], episode: p[8] };
+  return { scheme: p[0], type: p[1], tmdbId: p[2], year: p[3] || "", title: dec(p[4] || ""), originalTitle: dec(p[5] || ""), isAnime: p[6] === "1", contentId: p[7] || "", season: p[8], episode: p[9] };
 }
 
 function compact(o) { const r = {}; for (const k in o) if (o[k] !== undefined) r[k] = o[k]; return r; }
@@ -82,6 +92,13 @@ function toItem(x) {
 function toRow(id, title, items) { return { id, title, ref: id, items: (items || []).map(toItem) }; }
 
 // ==================== VOD: home/browse/search/episodes/resolveVod (Task 3/4). Detalle+temporadas de serie via episodes() ====================
+function shelfId(i) { return "shelf" + i; } // id de fila: sin ":" (Kino lo rechaza)
+
+// bfhd/search vive en cinebetix.com; devuelve { items:[...] }.
+async function searchItems(q, limit) {
+  const r = await apiGet("api/bfhd/search", { q, limit }, WEB_BASE);
+  return (r && Array.isArray(r.items) ? r.items : []).map(toItem);
+}
 
 // ==================== DORAMAS (Task 5) ====================
 
@@ -92,13 +109,44 @@ function toRow(id, title, items) { return { id, title, ref: id, items: (items ||
 // ==================== RESOLVE router (Task 4) ====================
 
 // ==================== SCREEN: pantalla propia + historial + settings + widget (Task 8) ====================
+// Stub de "Seguir viendo" hasta Task 8 (home lo antepone si no es null).
+async function recentRow() { return null; }
 
 // ==================== EXPORTS del contrato ====================
 const stub = (name) => { throw kino.error("unavailable", `stub: ${name}`); };
 
-export async function search(query) { return stub("search"); }
-export async function home() { return stub("home"); }
-export async function browse(ref, cursor) { return stub("browse"); }
+export async function search(query) {
+  const q = typeof query === "string" ? query : (query && query.q) || "";
+  if (!q.trim()) return [];
+  return searchItems(q, 30);
+}
+
+export async function home() {
+  const r = await apiPost("api/vod/home", {});
+  const data = (r && r.data) || {};
+  const rows = [];
+  const recent = await recentRow();
+  if (recent) rows.push(recent);
+  (data.shelves || []).forEach((shelf, i) => {
+    const items = (shelf.items || []).map(toItem);
+    if (items.length) rows.push({ id: shelfId(i), title: shelf.title || shelf.name || "", items });
+  });
+  return rows.slice(0, 20);
+}
+
+// browse pagina un ref "q:<texto>" sobre bfhd/search (limit creciente). shortcut: bfhd/search no
+// tiene offset; se re-pide con limit mayor y se corta la página. Migrar si aparece endpoint con page.
+export async function browse(ref, cursor) {
+  await null; // los checks de abajo pueden lanzar: nunca antes del primer await
+  const m = /^q:(.+)$/.exec(ref || "");
+  if (!m) throw kino.error("not_found", "fila no encontrada");
+  const q = dec(m[1]);
+  const page = cursor ? Number(cursor) : 1;
+  if (!Number.isInteger(page) || page < 1 || page > 100) throw kino.error("not_found", "página inválida");
+  const all = await searchItems(q, page * 30);
+  const items = all.slice((page - 1) * 30, page * 30);
+  return { items, next: all.length >= page * 30 ? String(page + 1) : undefined };
+}
 export async function episodes(ref) { return stub("episodes"); }
 export async function resolve(ref) { return stub("resolve"); }
 export async function liveCategories() { return stub("liveCategories"); }
