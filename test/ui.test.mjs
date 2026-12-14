@@ -50,9 +50,10 @@ test("screenEvent deportes tab loads sports events", async () => {
   assert.ok(r.state.data && Array.isArray(r.state.data.eventos) && r.state.data.eventos.length >= 1);
 });
 
-test("screenEvent menu offers all sections", async () => {
-  const r = await plugin.screenEvent({ name: "menu", state: {} });
-  assert.ok(r.menu && r.menu.items.some((i) => i.label === "TV en vivo") && r.menu.items.some((i) => i.label === "Deportes"));
+test("screenEvent tab to envivo loads live channels", async () => {
+  const r = await plugin.screenEvent({ name: "tab", arg: "envivo", state: {} });
+  assert.equal(r.state.tab, "envivo");
+  assert.ok(r.state.data && r.state.data.live === true);
 });
 
 test("widget returns up to 6 movie items", async () => {

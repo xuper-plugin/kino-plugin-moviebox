@@ -1,7 +1,7 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "apiVersion": 37,
   "entry": "plugin.js",
   "description": "Películas, series, anime, doramas, TV en vivo y deportes",
@@ -31,17 +31,14 @@
       "menu"
     ]
   },
-  "color": "#8B5CF6",
+  "color": "#00EBFF",
   "theme": {
-    "accent": "#8B5CF6",
-    "onAccent": "#120A24",
-    "background": "#0D0A14",
-    "surface": "#191324"
+    "accent": "#00EBFF",
+    "onAccent": "#042027",
+    "background": "#0A0E12",
+    "surface": "#141C22"
   },
   "icon": "icon.png",
-  "secrets": {
-    "apiKey": "kino-sealed:v1:ULjgC3b-2cCJIqEy-GK5oRkEdFrq7YC_W01DmGQJQzFSF8-Z8YK-o3XObWlvlgvwcfaynp8zJjN6bXkk6ps5PS9OMuP87JcbvklZWlX4V28-NMlDLVqyPs6t8P4TyCitLaN_iQ"
-  },
   "settings": [
     {
       "key": "audio",
@@ -86,6 +83,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "ec1ced727f0c6ce74a97525e424f7c43dbb5f69d4db2b79ea30883f76a4ba22e1acb2442527312dc66f31f921a9daceba9feda1b1d6d188496f1644e24602c0d"
+    "value": "0cce7664093baa160762d6ba5225b591a61327d630cb7a19bcc3ac880bad99ae6eaaf1b9afa90d04d068b2cf622e39c7009d0c70096f4daeb92ab08167579306"
   }
 }

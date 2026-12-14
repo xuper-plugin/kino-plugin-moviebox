@@ -73,7 +73,7 @@ test("apiGet sends the app headers and returns parsed JSON", async () => {
   });
   const out = await _t.apiGet("api/vod/home");
   assert.equal(seen.headers["X-Bettix-App"], "play/8");
-  assert.equal(seen.headers["X-Bettix-Key"], "SECRET:apiKey");
+  assert.equal(seen.headers["X-Bettix-Key"], "btx_sec_7a81c4e92d05f3b148c2e680dae4b219");
   assert.deepEqual(out, { success: true });
 });
 

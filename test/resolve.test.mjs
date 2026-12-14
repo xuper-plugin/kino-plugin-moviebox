@@ -39,9 +39,9 @@ const seriesRef = "vod:tv:2316:2005:" + enc("The Office") + "::0:" + CID;
 test("resolve of a movie returns a signed mp4 stream with subtitles", async () => {
   const { fetchImpl, asked } = server();
   const s = await run("resolve", [movieRef], {}, fetchImpl);
-  assert.equal(s.mime, "application/vnd.apple.mpegurl");
-  assert.ok(s.url.startsWith("https://api-tv.cinebetix.com/api/vod/hls-proxy"), "HLS por el relay en api-tv");
-  assert.ok(s.signing, "firmado por petición (sign())");
+  assert.equal(s.mime, "video/mp4");
+  assert.ok(s.url.startsWith("https://api-tv.cinebetix.com/api/vod/direct/"), "MP4 directo en api-tv");
+  assert.equal(s.headers["X-Bettix-Key"], "btx_sec_7a81c4e92d05f3b148c2e680dae4b219", "key en header del stream");
   assert.ok(Array.isArray(s.subtitles) && s.subtitles.length >= 1, "trae subtítulos");
   assert.ok(asked.some((u) => u.includes("/api/vod/sources")));
 });
@@ -69,7 +69,7 @@ test("episodes of a movie is empty", async () => {
 test("resolve of an episode asks vod/sources with season and episode", async () => {
   const { fetchImpl, asked } = server();
   const s = await run("resolve", [seriesRef + ":1:2"], {}, fetchImpl);
-  assert.equal(s.mime, "application/vnd.apple.mpegurl");
+  assert.equal(s.mime, "video/mp4");
   assert.ok(asked.some((u) => u.includes("/api/vod/sources") && /"season":1/.test(u) && /"episode":2/.test(u)), "body con season/episode");
 });
 
@@ -77,12 +77,4 @@ test("resolve routes a dorama: ref to the dorama resolver (stub here)", async ()
   const { fetchImpl } = server();
   const r = await validate(root, { run: "resolve", args: ["dorama:ep:db_1:1"], config: {}, fetchImpl });
   assert.ok(r.problems.some((p) => /stub: resolveDorama|unavailable/.test(p)) || r.output == null, "despacha a resolveDorama");
-});
-
-test("sign() returns the app headers with the key (via kino.secret)", async () => {
-  globalThis.kino = { secret: (n) => "KEY:" + n, error: (c, m) => Object.assign(new Error(m), { kinoCode: c }), config: { get: () => undefined } };
-  const mod = await import("../plugin.js");
-  const r = await mod.sign({ url: "https://api-tv.cinebetix.com/x", kind: "playlist", ref: "vod:movie:1", context: "1" });
-  assert.equal(r.headers["X-Bettix-Key"], "KEY:apiKey");
-  assert.equal(r.headers["X-Bettix-App"], "play/8");
 });
