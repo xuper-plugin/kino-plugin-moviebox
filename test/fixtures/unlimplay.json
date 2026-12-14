@@ -1,0 +1,9 @@
+{
+  "success": true,
+  "type": "hls",
+  "streams": [
+    {
+      "url": "/api/vod/hls-proxy?url=https%3A%2F%2Fp4.vimeos.zip%2Fhls2%2Fpg%2F02%2F00015%2Foal7xdj7st0c_%2Cl%2Cn%2Ch%2Cx%2C.urlset%2Fmaster.m3u8%3Fpg%3Ddfdd8cdbc9fd311971f412836508d362%26s%3D1797288441%26e%3D10800%26v%3D490786740%26sp%3D0%26fr%3Doal7xdj7st0c%26srv%3Ds1%26po%3Dvimeos.net%26ps%3D%2Fhls2%2Fpg%2F02%2F00015%2Foal7xdj7st0c_%2Cl%2Cn%2Ch%2Cx%2C.urlset%2F~%2Fhls2%2Fpg%2F02%2F00015%2Foal7xdj7st0c_l%2F~%2Fhls2%2Fpg%2F02%2F00015%2Foal7xdj7st0c_n%2F~%2Fhls2%2Fpg%2F02%2F00015%2Foal7xdj7st0c_h%2F~%2Fhls2%2Fpg%2F02%2F00015%2Foal7xdj7st0c_x%2F%26pt%3Dxa72Acm80APu96rf_l_K1gPZDNbBG5v_6H60ZIy-Cg0&referer=https%3A%2F%2Fvimeos.net%2F&bxs=wlmPBxPzwXjfkhuP"
+    }
+  ]
+}

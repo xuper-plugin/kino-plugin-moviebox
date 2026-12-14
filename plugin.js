@@ -95,10 +95,25 @@ function toRow(id, title, items) { return { id, title, ref: id, items: (items ||
 function shelfId(i) { return "shelf" + i; } // id de fila: sin ":" (Kino lo rechaza)
 
 // bfhd/search vive en cinebetix.com; devuelve { items:[...] }.
-async function searchItems(q, limit) {
+async function searchRaw(q, limit) {
   const r = await apiGet("api/bfhd/search", { q, limit }, WEB_BASE);
-  return (r && Array.isArray(r.items) ? r.items : []).map(toItem);
+  return r && Array.isArray(r.items) ? r.items : [];
 }
+async function searchItems(q, limit) {
+  return (await searchRaw(q, limit)).map(toItem);
+}
+
+// expiresInSeconds a partir del token exp del embedUrl (clamp 30..86400); lazy, se re-pide al reproducir.
+function expiresFrom(embedUrl) {
+  const m = /[?&]exp=(\d+)/.exec(embedUrl || "");
+  if (!m) return 9000;
+  const left = Number(m[1]) - Math.floor(Date.now() / 1000) - 60;
+  return Math.max(30, Math.min(86400, left > 0 ? left : 9000));
+}
+
+function subUrl(u) { return /^https?:/.test(u) ? u : API_BASE + u; }
+
+function qualityPref() { return kino.config.get("quality") || "auto"; }
 
 // ==================== DORAMAS (Task 5) ====================
 
@@ -107,6 +122,41 @@ async function searchItems(q, limit) {
 // ==================== SPORTS: datos para la pantalla (Task 7) ====================
 
 // ==================== RESOLVE router (Task 4) ====================
+// VOD: vod/sources (tmdbId+title+type+year[+season+episode]) -> fuente "direct" = MP4 progresivo en
+// api-tv (host declarado) que EXIGE el header X-Bettix-Key -> signing:"request" + sign() (el marker de
+// secreto no vale en Stream.headers; sign() sí puede llamar kino.secret). Subtítulos no piden header.
+async function resolveVod(ref) {
+  const d = decodeRef(ref);
+  if (!d.tmdbId) throw kino.error("unavailable", "no se puede resolver sin tmdbId");
+  const body = {
+    tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle,
+    type: d.type === "tv" ? "tv" : "movie", year: d.year, quality: qualityPref(),
+    season: Number(d.season || 0), episode: Number(d.episode || 0), isAnime: d.isAnime,
+  };
+  const r = await apiPost("api/vod/sources", body);
+  const sources = (r && r.data) || [];
+  // Video por HLS (unlimplay): el MP4 "direct" exige X-Bettix-Key y signing solo vale para HLS; el
+  // relay HLS pasa por sign(). Subtítulos del source "direct" (no piden header, van sueltos).
+  const hls = sources.find((s) => (s.id === "unlimplay" || s.type === "hls") && s.embedUrl);
+  if (!hls) throw kino.error("unavailable", "sin fuente HLS reproducible");
+  const u = await apiGet(hls.embedUrl, null);
+  const m3u8 = u && Array.isArray(u.streams) && u.streams[0] && u.streams[0].url;
+  if (!m3u8) throw kino.error("unavailable", "sin playlist HLS");
+  const direct = sources.find((s) => s.isDirect);
+  const subs = ((direct && direct.subtitles) || []).map((s) => compact({ url: subUrl(s.url), lang: s.language || "es", label: s.label }));
+  return compact({
+    url: API_BASE + m3u8,
+    mime: "application/vnd.apple.mpegurl",
+    signing: "request",
+    signContext: "1",
+    subtitles: subs.length ? subs : undefined,
+    expiresInSeconds: 9000,
+  });
+}
+
+async function resolveDorama(ref) { return stub("resolveDorama"); }
+async function resolveLive(ref) { return stub("resolveLive"); }
+
 
 // ==================== SCREEN: pantalla propia + historial + settings + widget (Task 8) ====================
 // Stub de "Seguir viendo" hasta Task 8 (home lo antepone si no es null).
@@ -147,8 +197,37 @@ export async function browse(ref, cursor) {
   const items = all.slice((page - 1) * 30, page * 30);
   return { items, next: all.length >= page * 30 ? String(page + 1) : undefined };
 }
-export async function episodes(ref) { return stub("episodes"); }
-export async function resolve(ref) { return stub("resolve"); }
+export async function episodes(ref) {
+  const d = decodeRef(ref);
+  if (d.type !== "tv") return { episodes: [] };
+  let cid = d.contentId;
+  if (!cid) {
+    const res = await searchRaw(d.title, 10);
+    const m = res.find((x) => String(x.tmdbId) === String(d.tmdbId) && x.isSeries) || res.find((x) => x.isSeries);
+    cid = m && m.id;
+  }
+  if (!cid) return { episodes: [] };
+  const t = await apiGet("api/bfhd/title", { id: cid }, WEB_BASE);
+  const seasons = (t && t.seasons) || [];
+  const out = [];
+  for (const s of seasons) for (const e of s.episodes || []) {
+    if (e.ok === false) continue;
+    out.push({ season: Number(s.season), number: Number(e.n), ref: ref + ":" + s.season + ":" + e.n, title: "T" + s.season + " · E" + e.n });
+  }
+  return { series: { title: d.title }, episodes: out };
+}
+
+export async function resolve(ref) {
+  const scheme = String(ref).split(":")[0];
+  if (scheme === "dorama") return resolveDorama(ref);
+  if (scheme === "live") return resolveLive(ref);
+  return resolveVod(ref);
+}
+
+// El reproductor pide los headers del stream firmado; aquí sí vale kino.secret (va aparte de los demás exports).
+export async function sign({ url, kind, ref, context }) {
+  return { headers: { "X-Bettix-Key": kino.secret("apiKey"), "X-Bettix-App": "play/8" } };
+}
 export async function liveCategories() { return stub("liveCategories"); }
 export async function liveChannels(ref) { return stub("liveChannels"); }
 export async function guide() { return stub("guide"); }

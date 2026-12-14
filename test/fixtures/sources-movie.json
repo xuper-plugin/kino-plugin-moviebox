@@ -1,0 +1,36 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "direct",
+      "name": "Reproducción Directa",
+      "shortName": "Principal",
+      "badge": "Ultra HD • Carga Inmediata",
+      "icon": "fa-bolt",
+      "directIframe": false,
+      "isDirect": true,
+      "isGdrive": true,
+      "embedUrl": "/api/vod/direct/movie/1368337?title=La+Odisea&exp=1797309897&token=877b5eb392f3533194faf942c116183a",
+      "subtitles": [
+        {
+          "url": "/api/vod/direct/subs/movie/1368337/0?title=La+Odisea&exp=1797309897&token=877b5eb392f3533194faf942c116183a",
+          "label": "Español",
+          "language": "es",
+          "kind": "subtitles",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "unlimplay",
+      "name": "Línea Alternativa 1",
+      "shortName": "Línea 2",
+      "badge": "1080p FHD • Audio Latino",
+      "icon": "fa-infinity",
+      "directIframe": false,
+      "isDirect": false,
+      "isGdrive": false,
+      "embedUrl": "/api/vod/unlimplay/movie/1368337"
+    }
+  ]
+}

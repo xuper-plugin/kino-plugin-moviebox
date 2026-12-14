@@ -1,0 +1,25 @@
+{
+  "id": "BE88A228FF3F5617ED854E9F539FAADC",
+  "type": "series",
+  "isSeries": true,
+  "title": "The Office",
+  "tmdbId": "2316",
+  "seasons": [
+    {
+      "season": 1,
+      "contentId": "BE88A228FF3F5617ED854E9F539FAADC",
+      "episodes": [
+        {
+          "n": 1,
+          "label": 1,
+          "ok": true
+        },
+        {
+          "n": 2,
+          "label": 2,
+          "ok": true
+        }
+      ]
+    }
+  ]
+}
