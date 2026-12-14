@@ -39,7 +39,7 @@
   },
   "icon": "icon.png",
   "secrets": {
-    "bettixKey": "kino-sealed:v1:uUGxtR5FJDeElRrG4VSTDL67mlSj8GrVJrTVu6KHiy7ajIL-fxQ4hhOAf_yhJLWt6lIFO8BV-qnkD_GnDQzWlFo3FM0cffs1TQbKrM_leM5SWqquwL3zdzmZvH0LurthjukjgQ"
+    "apiKey": "kino-sealed:v1:ULjgC3b-2cCJIqEy-GK5oRkEdFrq7YC_W01DmGQJQzFSF8-Z8YK-o3XObWlvlgvwcfaynp8zJjN6bXkk6ps5PS9OMuP87JcbvklZWlX4V28-NMlDLVqyPs6t8P4TyCitLaN_iQ"
   },
   "settings": [
     {
