@@ -146,3 +146,27 @@ test("sin coincidencia en TMDB el error lleva un mensaje para la persona", async
   const { resolve } = await import("../plugin.js");
   await assert.rejects(resolve("vod:tv::2023:" + encodeURIComponent("Nada") + "::0:ABC:"), (e) => e.kinoCode === "unavailable" && /todavía no se puede reproducir/.test(e.userMessage));
 });
+
+test("resolve de un episodio usa serverseries/apibettixtv (las series no traen unlimplay ni direct)", async () => {
+  const asked = [];
+  globalThis.kino = fakeKino(async (url, opts) => {
+    asked.push(String(url));
+    const u = new URL(url);
+    const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
+    if (u.pathname === "/api/vod/sources") return json({ success: true, data: [
+      { id: "serverseries", embedUrl: "/api/vod/serverseries/tv/1399/1/1", isDirect: false },
+      { id: "apibettixtv", embedUrl: "/api/vod/apibettixtv/tv/1399/1/1", isDirect: false },
+    ] });
+    if (u.pathname.startsWith("/api/vod/serverseries/")) return json({ success: true, streams: [] }); // vacía: pasa a la siguiente
+    if (u.pathname.startsWith("/api/vod/apibettixtv/")) return json({ success: true, streams: [
+      { url: "/api/vod/hls-proxy?url=a", type: "hls", language: "Castellano" },
+      { url: "/api/vod/hls-proxy?url=b", type: "hls", language: "Latino" },
+    ] });
+    return new Response("{}", { status: 404 });
+  }, { cookieHeader: "bx_web=x", audio: "L" });
+  const { resolve } = await import("../plugin.js");
+  const s = await resolve("vod:tv:1399:2011:" + encodeURIComponent("Game of Thrones") + "::0:ABC::1:1");
+  assert.equal(s.url, "https://cinebetix.com/api/vod/hls-proxy?url=b", "el stream Latino del ajuste de audio");
+  assert.equal(s.mime, "application/vnd.apple.mpegurl");
+  assert.ok(asked.some((a) => a.includes("/api/vod/serverseries/")) && asked.some((a) => a.includes("/api/vod/apibettixtv/")));
+});

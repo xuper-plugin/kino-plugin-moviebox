@@ -250,6 +250,15 @@ async function lookupTmdb(d) {
   return "";
 }
 
+// El stream del audio que pide el ajuste (Latino / Castellano / Subtitulado) cuando la fuente trae varios; si no, el primero.
+const AUDIO_WORD = { L: /latino/i, E: /castellano|espa(ñ|n)ol/i, S: /sub/i };
+function pickStream(list) {
+  if (!list.length) return null;
+  const want = AUDIO_WORD[audioPref()];
+  return (want && list.find((x) => want.test((x.language || "") + " " + (x.label || "")))) || list[0];
+}
+function isHls(st) { return /^hls$/i.test(st.type || "") || /\.m3u8|hls-proxy/i.test(st.url || ""); }
+
 async function resolveVod(ref) {
   const d = decodeRef(ref);
   if (!d.tmdbId) d.tmdbId = await lookupTmdb(d);
@@ -263,15 +272,20 @@ async function resolveVod(ref) {
   const sources = (r && r.data) || [];
   const direct = sources.find((s) => s.isDirect && s.embedUrl);
   const subs = ((direct && direct.subtitles) || []).map((s) => compact({ url: absUrl(s.url), lang: s.language || "es", label: s.label }));
-  const hls = sources.find((s) => /unlimplay/.test(s.embedUrl || "") || s.id === "unlimplay" || /^hls$/i.test(s.type || ""));
-  if (hls && hls.embedUrl) {
+  // Toda fuente que no es "direct" es un embedUrl que responde {streams:[{url,quality,label,language,type}]} (unlimplay,
+  // apibettixtv, serverseries…; las series SOLO traen serverseries/apibettixtv). Se prueban en el orden del servidor hasta
+  // una con stream (HLS, arranca al instante); el MP4 "direct" (lento al arrancar) queda de último recurso.
+  for (const src of sources.filter((s) => s.embedUrl && !s.isDirect && !s.directIframe)) {
     try {
-      const u = await readOk(await kino.fetch(absUrl(hls.embedUrl), { headers: appHeaders() }), hls.embedUrl);
-      const m3u8 = u && Array.isArray(u.streams) && u.streams[0] && u.streams[0].url;
-      if (m3u8) return compact({ url: absUrl(m3u8), mime: "application/vnd.apple.mpegurl", headers: streamHeaders(), subtitles: subs.length ? subs : undefined, expiresInSeconds: 9000 });
-    } catch (e) { log("hls falló, uso MP4", e.message); }
+      const u = await readOk(await kino.fetch(absUrl(src.embedUrl), { headers: appHeaders() }), src.embedUrl);
+      const st = pickStream(((u && u.streams) || []).filter((x) => x && x.url));
+      if (st) return compact({ url: absUrl(st.url), mime: isHls(st) ? "application/vnd.apple.mpegurl" : "video/mp4", headers: streamHeaders(), subtitles: subs.length ? subs : undefined, expiresInSeconds: 9000 });
+    } catch (e) {
+      if (isAuthError(e)) throw e;
+      log("fuente falló", src.id || src.name || "", e && e.message);
+    }
   }
-  if (!direct) throw kino.error("unavailable", "sin fuente reproducible");
+  if (!direct) throw kino.error("unavailable", "sin fuente reproducible", { userMessage: "No encontramos una fuente para este título ahora." });
   return compact({
     url: absUrl(direct.embedUrl),
     mime: "video/mp4",
