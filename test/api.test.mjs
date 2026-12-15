@@ -183,3 +183,12 @@ test("sin sesión, home y search devuelven vacío sin pedir nada; un 401 tambié
   assert.deepEqual(await P.search({ q: "matrix" }), []);
   assert.ok(calls > 0);
 });
+
+test("Verificar abre la ventana mostrando solo el reto (hide de la marca y los textos)", async () => {
+  let opts;
+  globalThis.kino = { ...fakeKino(async () => new Response("{}", { status: 200 }), {}), visualBrowser: { available: true, open: async (o) => { opts = o; return { status: "done", stored: true }; } } };
+  const P = await import("../plugin.js");
+  await P.action("verificar");
+  assert.deepEqual(opts.hide, [".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"]);
+  assert.ok(!opts.hide.some((s) => /desafio|estado|turnstile/i.test(s)), "nunca oculta el reto");
+});

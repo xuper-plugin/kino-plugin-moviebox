@@ -13,6 +13,9 @@ const BROWSER_UA = "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36
 
 // visualBrowser guarda `bx_web=...` en el ajuste password `cookieHeader` (format:header); el usuario
 // también puede pegarla a mano. Es la única credencial del camino web.
+// La ventana de verificación muestra solo el reto de Turnstile (#desafio y #estado): fuera el fondo de pósters,
+// la marca BETTIX y sus textos. Kino ≥ 0.9.100 aplica `hide`; uno anterior ignora la opción y muestra la página entera.
+const VERIFY_HIDE = [".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"];
 function cookieHeader() { return (kino.config.get("cookieHeader") || "").trim(); }
 
 function appHeaders(extra) {
@@ -852,6 +855,7 @@ export async function screenEvent(ev) {
           // thenEvent: Kino guarda la cookie DESPUÉS de esta llamada (reinicia el runtime) y luego envía "verificado".
           collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header", thenEvent: "verificado" } },
           userAgent: "browser",
+          hide: VERIFY_HIDE,
           timeoutMs: 300000,
         });
         if (r.status === "done" && r.stored) return { toast: { text: "Verificando…", textEn: "Verifying…" } };
@@ -936,6 +940,7 @@ export async function action(key) {
       doneWhen: { cookies: ["bx_web"] },
       collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header" } },
       userAgent: "browser",
+      hide: VERIFY_HIDE,
       timeoutMs: 300000,
     });
     if (r.status === "done" && r.stored) return { message: "Verificado ✓ Ya puedes usar MovieBox." };
