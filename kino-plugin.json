@@ -1,7 +1,7 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "apiVersion": 37,
   "entry": "plugin.js",
   "description": "Películas, series, anime, doramas, TV en vivo y deportes",
@@ -86,6 +86,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "3a6a87848876d0446588df2cfb5c8aafcbe85cdfe77ca15a2f6174542266298a49bac3d83e3035a45dd4744e6ee1bb939a5a9efc0592fc8a0fdeb587a969620e"
+    "value": "cf51bf5c977fddec2e147980daea1a1d48b28aad6a6a09fb2f7036214733f75a12b7e3373f292ee715ff871267ab4226e889d16e165f79ea5575cdaa22b48f06"
   }
 }

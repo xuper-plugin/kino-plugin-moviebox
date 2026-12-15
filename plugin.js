@@ -363,9 +363,32 @@ async function loadLive() {
 }
 async function loadSports() {
   const { eventos } = await sportsData();
-  // Solo lo que la pantalla pinta (sin enlaces/campos grandes): cabe en el estado.
-  const slim = (eventos || []).slice(0, MAX_EVENTS).map((e) => compact({ local: e.local, visitante: e.visitante, liga: e.liga, matchId: e.matchId, localLogo: e.localLogo, visitanteLogo: e.visitanteLogo, marcador: e.marcador }));
+  // Guardo los NOMBRES de canal de cada evento (enlaces[].canal/nombre) para buscarlos en /api/channels
+  // al tocar. Los enlaces "web" (tvf90) no se reproducen directo; se intenta por nombre.
+  const slim = (eventos || []).slice(0, MAX_EVENTS).map((e) => {
+    const canales = [];
+    for (const x of e.enlaces || []) {
+      for (const n of [x.canal, x.nombre]) if (n && !canales.includes(n)) canales.push(n);
+      if (x.web) { const m = /stream=([^&]+)/.exec(x.web); if (m && !canales.includes(m[1])) canales.push(m[1]); } // slug tvf90, suele igualar el nombre normalizado
+    }
+    return compact({ local: e.local, visitante: e.visitante, liga: e.liga, matchId: e.matchId, localLogo: e.localLogo, visitanteLogo: e.visitanteLogo, marcador: e.marcador, canales: canales.slice(0, 8) });
+  });
   return { sports: true, eventos: slim };
+}
+
+// Busca un canal reproducible por nombre (normaliza y compara en ambos sentidos: "TNT Sports Chile HD"
+// del evento calza con "TNT Sports Chile" de /api/channels).
+async function findChannelByName(name) {
+  const cols = await channelsData();
+  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const t = norm(name);
+  if (t.length < 3) return null;
+  for (const c of cols) for (const x of c.liveAddressList || []) {
+    if (!x.webPlayable) continue;
+    const cn = norm(x.channelName);
+    if (cn && (cn === t || cn.includes(t) || t.includes(cn))) return x;
+  }
+  return null;
 }
 
 async function loadSection(id) {
@@ -463,7 +486,7 @@ async function channelSearchCompact(q) {
   return out;
 }
 
-// Deportes: lista de eventos con marcador en vivo (info; sin reproducir en v1).
+// Deportes: lista de eventos con marcador en vivo; al tocar, busca y reproduce el canal del evento.
 function sportsNodes(data) {
   const evs = (data.eventos || []).slice(0, 40);
   if (!evs.length) return [emptyTile("noSports", "sports_soccer", "Sin eventos", "No events", "No hay eventos deportivos ahora.", "No sports events right now.")];
@@ -471,7 +494,9 @@ function sportsNodes(data) {
     const m = e.marcador;
     const score = m ? m.local + " - " + m.visitante : "";
     const sub = [e.liga, m && m.estado === "live" ? "EN VIVO" : null].filter(Boolean).join(" · ");
+    const canWatch = Array.isArray(e.canales) && e.canales.length;
     return { type: "ListTile", key: "ev" + i, title: e.local + " vs " + e.visitante + (score ? "  (" + score + ")" : ""), subtitle: sub || undefined,
+      ...(canWatch ? { onTap: { event: "sportsWatch", arg: String(i) } } : {}),
       leading: e.localLogo ? { type: "Image", key: "evl" + i, url: e.localLogo, width: 40, aspect: "1:1", fit: "contain", alt: "" } : undefined };
   };
   return [heading("sportsH", "Agenda deportiva", "Sports schedule"), ...evs.map(row)];
@@ -683,6 +708,18 @@ export async function screenEvent(ev) {
         const found = await search({ q: text });
         return { state: { found: found.slice(0, 60).map(sc), foundLive: false, searchQ: text, searchError: false }, ui: SEARCHED };
       } catch (err) { log("screen search failed", err.message); return { state: { found: null, foundLive: live, searchQ: text, searchError: true }, ui: SEARCHED }; }
+    }
+    case "sportsWatch": {
+      const ev = (state.data && state.data.eventos || [])[Number(e.arg)];
+      if (!ev) return null;
+      for (const name of ev.canales || []) {
+        const ch = await findChannelByName(name);
+        if (ch) return { go: { play: { ref: "live:" + enc(ch.channelCode), kind: "live", id: ch.channelCode, title: ch.channelName } } };
+      }
+      // Sin match directo: abre el buscador de canales con el primer nombre, para que la persona elija.
+      const first = (ev.canales || [])[0];
+      if (first) { const chans = await channelSearchCompact(first); if (chans.length) return { state: { searching: true, found: chans, foundLive: true, searchQ: first }, ui: [{ show: "searchBar" }, { show: "found" }] }; }
+      return { toast: { text: "No encontramos el canal de este evento", textEn: "Couldn't find this event's channel" } };
     }
     case "openSettings":
       return { route: { push: "settings" } };
