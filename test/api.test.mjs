@@ -140,7 +140,7 @@ test("resolve busca el tmdbId con kino.meta cuando el título de bfhd no lo trae
 
 test("sin fuente y sin bx_humano, un título de bfhd pide activar Full FHD", async () => {
   const k = fakeKino(async () => new Response("{}", { status: 404 }), { cookieHeader: "bx_web=x" });
-  k.meta = async () => null; k.meta.byTitle = true;
+  k.meta = async () => null; k.meta.byTitle = true; k.appVersion = "0.9.100"; // el aviso de Full FHD solo con Kino 0.9.100+
   k.error = (code, msg, extra) => Object.assign(new Error(msg || code), { kinoCode: code, userMessage: extra && extra.userMessage });
   globalThis.kino = k;
   const { resolve } = await import("../plugin.js");

@@ -371,7 +371,7 @@ function isHls(st) { return /^hls$/i.test(st.type || "") || /\.m3u8|hls-proxy/i.
 
 // Sin fuente: si el título es de bfhd y falta bx_humano, lo más probable es que solo esté en Full FHD.
 function noSource(d) {
-  if (d.contentId && !hasHumano()) return kino.error("unavailable", "sin fuente reproducible (falta bx_humano)", { userMessage: "Este título está en Full FHD: toca «Activar Full FHD» en la pantalla de MovieBox." });
+  if (d.contentId && !hasHumano() && screenRefs()) return kino.error("unavailable", "sin fuente reproducible (falta bx_humano)", { userMessage: "Este título está en Full FHD: toca «Activar Full FHD» en la pantalla de MovieBox." });
   return kino.error("unavailable", "sin fuente reproducible", { userMessage: "No encontramos una fuente para este título ahora." });
 }
 
@@ -629,6 +629,30 @@ async function tabPatch(id) {
   }
 }
 
+// La ventana de verificación (Verificar y Activar Full FHD): bx_web (Path=/, 24 h) y bx_humano (Path=/api/bfhd, 4 h)
+// llegan juntas al pasar el control de entrada; Kino guarda las dos en cookieHeader y luego envía thenEvent.
+async function verifyWindow(thenEvent) {
+  if (!kino.visualBrowser || !kino.visualBrowser.available)
+    return { toast: { text: "Este aparato no puede abrir la ventana. Pega la cookie en los ajustes.", textEn: "This device can't open the window. Paste the cookie in settings." } };
+  try {
+    const r = await kino.visualBrowser.open({
+      url: WEB_BASE + "/",
+      title: "Verificación",
+      // Kino 0.9.100+ ve bx_humano (Path=/api/bfhd) cuando la página pide /api/bfhd/… (lo hace al entrar): se espera a las dos.
+      // Uno anterior nunca la ve: esperarla dejaría la ventana abierta hasta el tiempo límite.
+      doneWhen: { cookies: screenRefs() ? ["bx_web", "bx_humano"] : ["bx_web"] },
+      // thenEvent: Kino guarda las cookies DESPUÉS de esta llamada (reinicia el runtime) y luego envía el evento.
+      collect: { cookies: ["bx_web", "bx_humano"], storeAs: { setting: "cookieHeader", format: "header", thenEvent } },
+      userAgent: "browser",
+      hide: VERIFY_HIDE,
+      timeoutMs: 300000,
+    });
+    if (r.status === "done" && r.stored) return { toast: { text: "Verificando…", textEn: "Verifying…" } };
+    if (r.status === "timeout") return { toast: { text: "Se agotó el tiempo. Intenta de nuevo.", textEn: "Timed out. Try again." } };
+    return { toast: { text: "No se completó la verificación.", textEn: "Verification not completed." } };
+  } catch (err) { log("verificar falló", err.message); return { toast: { text: "No se pudo verificar.", textEn: "Couldn't verify." } }; }
+}
+
 // ---- Piezas del árbol ----
 const railSkeleton = (n) => ({ type: "Column", key: "skel" + n, gap: 8, children: [
   { type: "Skeleton", shape: "line", width: 120 },
@@ -652,7 +676,7 @@ const verifyPrompt = (key) => ({ type: "Column", key, gap: 12, crossAxisAlignmen
 // Sin bx_humano, buena parte del catálogo no reproduce: un botón para activar Full FHD (dura ~4 h).
 const fullFhdBanner = () => ({ type: "Row", key: "fullFhd", gap: 12, crossAxisAlignment: "center", padding: 12, radius: "medium", background: "surfaceVariant", children: [
   { type: "Icon", key: "fullFhdI", name: "bolt", color: "primary" },
-  { type: "Text", key: "fullFhdT", flex: 1, style: "body", maxLines: 3, ...tw("Activa Full FHD para ver todo el catálogo (dura unas 4 horas).", "Turn on Full FHD to watch the whole catalogue (lasts about 4 hours).") },
+  { type: "Text", key: "fullFhdT", flex: 1, style: "body", maxLines: 3, ...tw("Activa Full FHD para ver todo el catálogo: una verificación rápida (dura unas 4 horas).", "Turn on Full FHD to watch the whole catalogue: a quick check (lasts about 4 hours).") },
   { type: "ElevatedButton", key: "fullFhdB", ...tw("Activar Full FHD", "Turn on Full FHD", "labelText"), onPressed: { event: "fullfhd" } },
 ] });
 const emptyTile = (key, icon, es, en, tEs, tEn) => ({ type: "emptyState", key, icon, ...tw(es, en, "title"), ...tw(tEs, tEn) });
@@ -777,7 +801,7 @@ function pageNodes(state, tab, L) {
   if (sec.kind === "sports") return [gapTop, rows([...chips, ...sportsNodes(data)]), end];
   const out = [];
   if (data.hero && data.hero.length) out.push(...heroNode(data.hero, state, L)); else out.push(gapTop);
-  const body = [...(hasHumano() ? [] : [fullFhdBanner()]), ...chips];
+  const body = [...(hasHumano() || !screenRefs() ? [] : [fullFhdBanner()]), ...chips];
   if (data.top && data.top.length === 10) body.push(top10Node(data.top));
   body.push(...(data.rails || []).map(rail));
   if (!body.length) body.push(emptyTile("emptyTab", "info", "Nada por aquí", "Nothing here", "Esta sección no tiene títulos todavía.", "This section has no titles yet."));
@@ -981,44 +1005,10 @@ export async function screenEvent(ev) {
     case "tab": { const id = e.arg || e.value; return tabs.includes(id) ? tabPatch(id) : null; }
     case "retry":
       return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
-    case "verificar": {
-      if (!kino.visualBrowser || !kino.visualBrowser.available)
-        return { toast: { text: "Este aparato no puede abrir la ventana. Pega la cookie en los ajustes.", textEn: "This device can't open the window. Paste the cookie in settings." } };
-      try {
-        const r = await kino.visualBrowser.open({
-          url: WEB_BASE + "/",
-          title: "Verificación",
-          doneWhen: { cookies: ["bx_web"] },
-          // thenEvent: Kino guarda la cookie DESPUÉS de esta llamada (reinicia el runtime) y luego envía "verificado".
-          collect: { cookies: ["bx_web", "bx_humano"], storeAs: { setting: "cookieHeader", format: "header", thenEvent: "verificado" } },
-          userAgent: "browser",
-          hide: VERIFY_HIDE,
-          timeoutMs: 300000,
-        });
-        if (r.status === "done" && r.stored) return { toast: { text: "Verificando…", textEn: "Verifying…" } };
-        if (r.status === "timeout") return { toast: { text: "Se agotó el tiempo. Intenta de nuevo.", textEn: "Timed out. Try again." } };
-        return { toast: { text: "No se completó la verificación.", textEn: "Verification not completed." } };
-      } catch (err) { log("verificar falló", err.message); return { toast: { text: "No se pudo verificar.", textEn: "Couldn't verify." } }; }
-    }
-    case "fullfhd": {
-      if (!kino.visualBrowser || !kino.visualBrowser.available)
-        return { toast: { text: "Este aparato no puede abrir la ventana.", textEn: "This device can't open the window." } };
-      try {
-        // Ventana nueva (sin cookies): pasa sola la verificación de entrada y, al dar ▶ a cualquier título, el reto
-        // invisible de Full FHD deja bx_humano. Se cierra en cuanto aparece; Kino guarda las dos cookies.
-        const r = await kino.visualBrowser.open({
-          url: WEB_BASE + "/",
-          title: "Abre cualquier título y dale ▶",
-          doneWhen: { cookies: ["bx_humano"] },
-          collect: { cookies: ["bx_web", "bx_humano"], storeAs: { setting: "cookieHeader", format: "header", thenEvent: "fullfhdListo" } },
-          userAgent: "browser",
-          timeoutMs: 300000,
-        });
-        if (r.status === "done" && r.stored) return { toast: { text: "Activando Full FHD…", textEn: "Turning on Full FHD…" } };
-        if (r.status === "timeout") return { toast: { text: "Se agotó el tiempo. Intenta de nuevo.", textEn: "Timed out. Try again." } };
-        return { toast: { text: "No se activó Full FHD.", textEn: "Full FHD wasn't turned on." } };
-      } catch (err) { log("fullfhd falló", err.message); return { toast: { text: "No se pudo activar Full FHD.", textEn: "Couldn't turn on Full FHD." } }; }
-    }
+    case "verificar":
+      return verifyWindow("verificado");
+    case "fullfhd": // bx_humano llega en la MISMA respuesta que bx_web (POST /api/humano/web, Path=/api/bfhd):
+      return verifyWindow("fullfhdListo"); // Kino 0.9.100+ la lee porque la página pidió /api/bfhd/…
     case "fullfhdListo": {
       try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ } // la ventana trajo un bx_web nuevo
       const p = await tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
@@ -1099,8 +1089,8 @@ export async function action(key) {
     const r = await kino.visualBrowser.open({
       url: WEB_BASE + "/",
       title: "Verificación",
-      doneWhen: { cookies: ["bx_web"] },
-      collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header" } },
+      doneWhen: { cookies: screenRefs() ? ["bx_web", "bx_humano"] : ["bx_web"] }, // ver verifyWindow
+      collect: { cookies: ["bx_web", "bx_humano"], storeAs: { setting: "cookieHeader", format: "header" } },
       userAgent: "browser",
       hide: VERIFY_HIDE,
       timeoutMs: 300000,
