@@ -125,12 +125,13 @@ test("Kino 0.9.100+: los pósters de cinebetix en la pantalla van como handle im
   } finally { globalThis.kino = fakeKino(); }
 });
 
-test("sin sesión la pantalla muestra solo Verificar: ni chips, ni buscar, ni barra inferior, ni pestañas en TV", async () => {
+test("sin sesión sale la bienvenida (apoyo + Ingresar): ni chips, ni buscar, ni barra inferior, ni pestañas en TV", async () => {
   const keysOf = (n, out = new Set()) => { if (Array.isArray(n)) n.forEach((x) => keysOf(x, out)); else if (n && typeof n === "object") { if (n.key) out.add(n.key); if (n.type) out.add("type:" + n.type); Object.values(n).forEach((v) => v && typeof v === "object" && keysOf(v, out)); } return out; };
   const state = { tab: "explorar", needsAuth: true, data: null };
   for (const ctx of [{ caps: ["immersive"], insets: { top: 37, bottom: 24 } }, { caps: [] }, { device: "tv" }]) {
     const k = keysOf(await plugin.screen({ ...ctx, state }));
-    assert.ok(k.has("tabVerify"), "el panel Verificar está");
+    assert.ok(k.has("pwEnter") && k.has("pwTitle"), "la bienvenida con «Ingresar» está");
+    assert.ok(ctx.device === "tv" ? k.has("pwQrK") && !k.has("pwKofi") : k.has("pwKofi") && k.has("pwCafecito"), "apoyo: botones en el celular, QR en la TV");
     for (const gone of ["sectionChips", "bottomNav", "searchButton", "searchButton2", "searchHolder", "tvTabs", "tvSearch"]) assert.ok(!k.has(gone), `${gone} no debe aparecer (${JSON.stringify(ctx)})`);
   }
   const k = keysOf(await plugin.screen({ caps: ["immersive"], insets: { top: 37, bottom: 24 }, state: { tab: "explorar", needsAuth: false, data: null } }));
@@ -160,4 +161,11 @@ test("Activar Full FHD (Kino 0.9.100+) abre la ventana de Verificar y espera las
     await plugin.screenEvent({ name: "verificar", state: open.state });
     assert.deepEqual(opts.doneWhen, { cookies: ["bx_web"] }, "en un Kino viejo esperar bx_humano dejaría la ventana abierta");
   } finally { globalThis.kino = fakeKino(); }
+});
+
+test("«Ingresar» de la bienvenida abre la ventana de verificación", async () => {
+  const find = (n, key) => { if (Array.isArray(n)) { for (const x of n) { const r = find(x, key); if (r) return r; } return null; } if (!n || typeof n !== "object") return null; if (n.key === key) return n; for (const v of Object.values(n)) { if (v && typeof v === "object") { const r = find(v, key); if (r) return r; } } return null; };
+  const tree = await plugin.screen({ caps: [], state: { tab: "explorar", needsAuth: true } });
+  assert.deepEqual(find(tree, "pwEnter").onPressed, { event: "verificar" });
+  assert.equal(find(tree, "pwKofi").onPressed.go.url.href, "https://ko-fi.com/xuperplugins");
 });

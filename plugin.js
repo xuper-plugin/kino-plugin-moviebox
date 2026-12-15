@@ -655,6 +655,59 @@ async function verifyWindow(thenEvent) {
   } catch (err) { log("verificar falló", err.message); return { toast: { text: "No se pudo verificar.", textEn: "Couldn't verify." } }; }
 }
 
+// ---- Bienvenida (sin sesión) ----
+// Como el muro de MegaVideo: apoyo voluntario (Ko-fi / Cafecito, los de xuper-plugin) y «Ingresar», que abre la ventana
+// de verificación (Turnstile) y deja las cookies de la sesión. Sale al instalar y cada vez que la sesión vence.
+const KOFI = "https://ko-fi.com/xuperplugins";
+const CAFECITO = "https://cafecito.app/xuperpluginx";
+const PW = {
+  title: ["Bienvenido a MovieBox", "Welcome to MovieBox"],
+  body: ["Películas, series, anime, doramas, TV en vivo y deportes en un solo lugar, sin cuentas ni suscripciones. Lo mantenemos al día cada vez que la fuente cambia, y eso lleva trabajo.",
+    "Movies, series, anime, dramas, live TV and sports in one place, with no accounts or subscriptions. We keep it working every time the source changes, and that takes work."],
+  support: ["¿Quieres apoyar?", "Want to support?"],
+  pitch: ["Apoyar es voluntario: si MovieBox te sirve, con lo que quieras, desde 1 dólar, nos ayudas a mantenerlo vivo para ti y para todos.",
+    "Support is voluntary: if MovieBox is useful to you, any amount from 1 dollar helps keep it alive for you and everyone."],
+  kofi: ["☕ Apoyar en Ko-fi", "☕ Support on Ko-fi"],
+  cafecito: ["☕ Apoyar en Cafecito", "☕ Support on Cafecito"],
+  scan: ["O escanea el código con tu celular:", "Or scan the code with your phone:"],
+  enter: ["Ingresar", "Enter"],
+  hint: ["Al ingresar pasas una verificación de seguridad de unos segundos, apoyes o no.", "Entering runs a security check of a few seconds, whether you support or not."],
+};
+const pw = (k, prop = "text") => tw(PW[k][0], PW[k][1], prop);
+function paywallView(c) {
+  const tv = c && c.device === "tv";
+  const qr = (key, href, label) => ({ type: "Column", key: key + "Col", crossAxisAlignment: "center", gap: 4, children: [
+    { type: "QrImage", key, value: href, size: "medium" },
+    { type: "Text", key: key + "L", style: "caption", color: "muted", text: label },
+  ] });
+  const enter = { type: "ElevatedButton", key: "pwEnter", icon: "lock", ...(tv ? { autofocus: true } : {}), ...pw("enter", "labelText"), onPressed: { event: "verificar" } };
+  const children = [
+    { type: "Image", key: "pwMark", url: MOVIEBOX_LOGO, fit: "contain", h: 48, w: 240, alt: "MovieBox" },
+    { type: "Text", key: "pwTitle", style: "h2", bold: true, textAlign: "center", ...pw("title") },
+    { type: "Text", key: "pwBody", style: "p", textAlign: "center", ...pw("body") },
+    tv
+      ? { type: "Column", key: "pwSupportIn", gap: 12, crossAxisAlignment: "center", children: [
+          { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", ...pw("support") },
+          { type: "Text", key: "pwPitch", style: "p", textAlign: "center", ...pw("pitch") },
+          { type: "Text", key: "pwScan", style: "caption", color: "muted", textAlign: "center", ...pw("scan") },
+          { type: "Row", key: "pwQrs", mainAxisAlignment: "center", gap: 24, children: [qr("pwQrK", KOFI, "Ko-fi"), qr("pwQrC", CAFECITO, "Cafecito")] },
+        ] }
+      : { type: "Card", key: "pwSupportCard", variant: "outlined", children: [{ type: "Column", key: "pwSupportIn", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
+          { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", ...pw("support") },
+          { type: "Text", key: "pwPitch", style: "p", textAlign: "center", ...pw("pitch") },
+          { type: "ElevatedButton", key: "pwKofi", ...pw("kofi", "labelText"), onPressed: { go: { url: { href: KOFI, title: "MovieBox" } } } },
+          { type: "ElevatedButton", key: "pwCafecito", ...pw("cafecito", "labelText"), onPressed: { go: { url: { href: CAFECITO, title: "MovieBox" } } } },
+        ] }] },
+    enter,
+    { type: "Text", key: "pwHint", style: "caption", color: "muted", textAlign: "center", ...pw("hint") },
+  ];
+  return {
+    type: "Scaffold",
+    appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("close", "close", "Cerrar", "Close", { go: { close: true } }), title: { type: "Image", key: "brand", url: MOVIEBOX_LOGO, h: 24, w: 120, fit: "contain", alt: "MovieBox" } },
+    body: { type: "SingleChildScrollView", key: "paywall", children: [{ type: "Column", key: "pwCol", crossAxisAlignment: "center", padding: 24, gap: 16, children }] },
+  };
+}
+
 // ---- Piezas del árbol ----
 const railSkeleton = (n) => ({ type: "Column", key: "skel" + n, gap: 8, children: [
   { type: "Skeleton", shape: "line", width: 120 },
@@ -825,6 +878,7 @@ function foundBody(state) {
 
 function mainView(c) {
   const state = c.state || {};
+  if (state.needsAuth) return paywallView(c); // sin sesión: la bienvenida; «Ingresar» abre la verificación
   const L = look(c);
   const tabs = SECTIONS.map((s) => s.id);
   const tab = tabs.includes(state.tab) ? state.tab : tabs[0];
