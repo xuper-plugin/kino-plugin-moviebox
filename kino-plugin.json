@@ -1,7 +1,7 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "apiVersion": 37,
   "entry": "plugin.js",
   "description": "Películas, series, anime, doramas, TV en vivo y deportes",
@@ -39,6 +39,9 @@
     "surface": "#141C22"
   },
   "icon": "icon.png",
+  "secrets": {
+    "apiKey": "kino-sealed:v1:ULjgC3b-2cCJIqEy-GK5oRkEdFrq7YC_W01DmGQJQzFSF8-Z8YK-o3XObWlvlgvwcfaynp8zJjN6bXkk6ps5PS9OMuP87JcbvklZWlX4V28-NMlDLVqyPs6t8P4TyCitLaN_iQ"
+  },
   "settings": [
     {
       "key": "audio",
@@ -83,6 +86,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "0cce7664093baa160762d6ba5225b591a61327d630cb7a19bcc3ac880bad99ae6eaaf1b9afa90d04d068b2cf622e39c7009d0c70096f4daeb92ab08167579306"
+    "value": "9e58e6562b3e7ee87563c278784fe53a4e64566111ea48ec4e3371168041636a67e46cffb6d5169feeb2bde7a7d6e751240adf4583efe320ef9e25edc253f40e"
   }
 }

@@ -41,7 +41,8 @@ test("resolve of a movie returns a signed mp4 stream with subtitles", async () =
   const s = await run("resolve", [movieRef], {}, fetchImpl);
   assert.equal(s.mime, "video/mp4");
   assert.ok(s.url.startsWith("https://api-tv.cinebetix.com/api/vod/direct/"), "MP4 directo en api-tv");
-  assert.equal(s.headers["X-Bettix-Key"], "btx_sec_7a81c4e92d05f3b148c2e680dae4b219", "key en header del stream");
+  assert.equal(s.headers["User-Agent"], "BettixPlayTV/16.9 (Android)", "UA de la app en el header del stream");
+  assert.equal(s.headers["X-Bettix-App"], "play/8");
   assert.ok(Array.isArray(s.subtitles) && s.subtitles.length >= 1, "trae subtítulos");
   assert.ok(asked.some((u) => u.includes("/api/vod/sources")));
 });
