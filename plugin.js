@@ -16,7 +16,53 @@ const BROWSER_UA = "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36
 // La ventana de verificación muestra solo el reto de Turnstile (#desafio y #estado): fuera el fondo de pósters,
 // la marca BETTIX y sus textos. Kino ≥ 0.9.100 aplica `hide`; uno anterior ignora la opción y muestra la página entera.
 const VERIFY_HIDE = [".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"];
-function cookieHeader() { return (kino.config.get("cookieHeader") || "").trim(); }
+// La cookie renovada en oculto (kino.storage, escrita desde resolve) gana sobre la del ajuste (visualBrowser / pegada).
+// La renovada solo reemplaza bx_web: el resto del ajuste (bx_humano de Full FHD) se conserva.
+function cookieHeader() {
+  const base = (kino.config.get("cookieHeader") || "").trim();
+  let renewed = "";
+  try { renewed = ((kino.storage && kino.storage.get("bxWeb")) || "").trim(); } catch (e) { /* sin storage */ }
+  if (!renewed) return base;
+  const rest = base.split(/;\s*/).filter((c) => c && !/^bx_web=/.test(c));
+  return [renewed, ...rest].join("; ");
+}
+
+// Renovar bx_web en una WebView OCULTA. Kino solo lo permite dentro de un resolve que la persona inició (play). Si
+// Turnstile pasa solo, no se ve nada; si pide una persona, Kino responde blocked y la pantalla ofrece Verificar.
+async function renewHidden(why) {
+  const b = kino.browser;
+  if (!b || typeof b.capture !== "function" || b.captureAll !== true) { log("oculto: sin kino.browser.captureAll"); return false; }
+  const t0 = Date.now();
+  try {
+    const p = await b.capture(WEB_BASE + "/", { waitForCookie: "bx_web", returnCookiesOnTimeout: true, timeoutMs: 20000 });
+    const c = (p && p.cookies) || {};
+    const v = c.bx_web;
+    log("oculto:", why, v ? "OK bx_web" : "SIN bx_web", (Date.now() - t0) + "ms", p && p.timedOut ? "timedOut" : "", "cookies=" + Object.keys(c).join(","));
+    ocultoInfo((v ? "pasó solo, sesión renovada" : "no consiguió la cookie" + (p && p.timedOut ? " (tiempo agotado)" : "")) + ` · ${Date.now() - t0} ms`);
+    if (!v) return false;
+    kino.storage.set("bxWeb", "bx_web=" + v);
+    return true;
+  } catch (e) {
+    log("oculto: falló", why, (e && (e.code || e.kinoCode)) || "", (e && e.message) || "", (Date.now() - t0) + "ms");
+    ocultoInfo("falló: " + ((e && (e.code || e.kinoCode)) || (e && e.message) || "error") + ` · ${Date.now() - t0} ms`);
+    return false;
+  }
+}
+
+// Último resultado de la verificación oculta, para verlo en Ajustes mientras el interruptor de prueba está encendido.
+function ocultoInfo(text) {
+  const t = new Date();
+  try { kino.storage.set("ocultoInfo", `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")} — ${text}`); } catch (e) { /* sin storage */ }
+}
+
+// Una llamada de resolve: con el interruptor de prueba renueva antes; ante un 401 intenta en oculto y reintenta una vez.
+async function withRenew(fn, ref) {
+  if (kino.config.get("probarOculto")) await renewHidden("forzado");
+  try { return await fn(ref); } catch (e) {
+    if (!isAuthError(e) || !(await renewHidden("401"))) throw e;
+    return fn(ref);
+  }
+}
 
 function appHeaders(extra) {
   const h = { Accept: "application/json", "User-Agent": BROWSER_UA, Referer: WEB_BASE + "/", Origin: WEB_BASE, ...(extra || {}) };
@@ -798,10 +844,12 @@ function mainView(c) {
   return { type: "Scaffold", ...(L.immersive ? { immersive: true } : {}), ...(state.searching ? { onBack: close } : {}), ...(L.immersive || L.tv ? {} : { appBar }), body: { type: "Stack", key: "cine", children: [page, loading, found, ...floating, searchBar] } };
 }
 
+function safeStorage(k) { try { return (kino.storage && kino.storage.get(k)) || ""; } catch (e) { return ""; } }
 function settingsView() {
   return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("back", "arrow_back", "Volver", "Back", "back"), ...tw("Ajustes", "Settings", "title") },
     body: { type: "SingleChildScrollView", key: "settings-page", padding: PAD, gap: 12, children: [
       { type: "Text", key: "settingsHint", color: "muted", ...tw("Idioma de audio y calidad preferidos.", "Preferred audio language and quality.") },
+      ...(kino.config.get("probarOculto") ? [{ type: "Text", key: "ocultoInfo", style: "caption", ...tw("Verificación oculta: " + (safeStorage("ocultoInfo") || "todavía no se ha probado (dale Reproducir a algo)"), "Hidden verification: " + (safeStorage("ocultoInfo") || "not tried yet (play something)")) }] : []),
       { type: "settings", key: "form" },
     ] } };
 }
@@ -879,9 +927,9 @@ export async function episodes(ref) {
 
 export async function resolve(ref) {
   const scheme = String(ref).split(":")[0];
-  if (scheme === "dorama") return resolveDorama(ref);
-  if (scheme === "live") return resolveLive(ref); // los canales no van a "Seguir viendo"
-  const s = await resolveVod(ref);
+  if (scheme === "dorama") return withRenew(resolveDorama, ref);
+  if (scheme === "live") return withRenew(resolveLive, ref); // los canales no van a "Seguir viendo"
+  const s = await withRenew(resolveVod, ref);
   try { const d = decodeRef(ref); if (d.tmdbId) historyAdd({ id: d.tmdbId, ref, title: d.title, kind: d.type === "tv" ? "series" : "movie", year: d.year, poster: d.poster }); } catch (e) { /* best-effort */ }
   return s;
 }
@@ -972,10 +1020,12 @@ export async function screenEvent(ev) {
       } catch (err) { log("fullfhd falló", err.message); return { toast: { text: "No se pudo activar Full FHD.", textEn: "Couldn't turn on Full FHD." } }; }
     }
     case "fullfhdListo": {
+      try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ } // la ventana trajo un bx_web nuevo
       const p = await tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
       return { ...p, toast: { text: "Full FHD activo por unas 4 horas.", textEn: "Full FHD on for about 4 hours." } };
     }
-    case "verificado": // Kino ya guardó bx_web: recarga la pestaña con la sesión nueva.
+    case "verificado": // Kino ya guardó bx_web: recarga la pestaña con la sesión nueva (la renovada en oculto queda vieja).
+      try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ }
       return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
     case "slide":
       return { state: { slide: Number(e.value) || 0 } };
@@ -1055,6 +1105,7 @@ export async function action(key) {
       hide: VERIFY_HIDE,
       timeoutMs: 300000,
     });
+    if (r.status === "done" && r.stored) { try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ } }
     if (r.status === "done" && r.stored) return { message: "Verificado ✓ Ya puedes usar MovieBox." };
     if (r.status === "timeout") return { message: "Se agotó el tiempo. Intenta de nuevo." };
     return { message: "No se completó la verificación." };

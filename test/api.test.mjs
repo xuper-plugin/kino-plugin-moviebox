@@ -242,3 +242,36 @@ test("un bx_humano vencido cuenta como ausente (no gasta la llamada a bfhd/play)
   await assert.rejects(resolve("vod:movie::1999:X::0:PELI:"), (e) => /Activar Full FHD/.test(e.userMessage || "") || e.kinoCode === "unavailable");
   assert.ok(!asked.includes("/api/bfhd/play"));
 });
+
+test("resolve con sesión vencida: renueva bx_web en oculto y reintenta una vez con la cookie nueva", async () => {
+  const store = {}; const sent = []; let captures = 0;
+  const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
+  globalThis.kino = {
+    ...fakeKino(async (url, opts) => {
+      const ck = (opts && opts.headers && opts.headers.Cookie) || ""; sent.push(ck);
+      if (ck !== "bx_web=nueva") return json({}, 401);
+      const u = new URL(url);
+      if (u.pathname === "/api/vod/sources") return json({ data: [{ id: "apibettixtv", embedUrl: "/api/vod/apibettixtv/movie/550" }] });
+      return json({ streams: [{ url: "/api/vod/hls-proxy?url=x", type: "hls" }] });
+    }, { cookieHeader: "bx_web=vieja" }),
+    storage: { get: (k) => store[k], set: (k, v) => { store[k] = v; } },
+    browser: { captureAll: true, capture: async () => { captures++; return { cookies: { bx_web: "nueva" } }; } },
+  };
+  const { resolve } = await import("../plugin.js");
+  const s = await resolve("vod:movie:550:1999:Fight%20Club::0::");
+  assert.equal(captures, 1, "una sola página oculta");
+  assert.equal(s.mime, "application/vnd.apple.mpegurl");
+  assert.equal(store.bxWeb, "bx_web=nueva");
+  assert.match(store.ocultoInfo, /pasó solo/);
+  assert.equal(sent[0], "bx_web=vieja");
+});
+
+test("la cookie renovada en oculto reemplaza solo bx_web: bx_humano (Full FHD) se conserva", async () => {
+  const sent = [];
+  const store = { bxWeb: "bx_web=renovada" };
+  globalThis.kino = { ...fakeKino(async (url, opts) => { sent.push((opts && opts.headers && opts.headers.Cookie) || ""); return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { "content-type": "application/json" } }); },
+    { cookieHeader: "bx_web=vieja; bx_humano=h.zzzzzz.x" }), storage: { get: (k) => store[k], set: (k, v) => { store[k] = v; } } };
+  const P = await import("../plugin.js");
+  await P.search({ q: "matrix" });
+  assert.equal(sent[0], "bx_web=renovada; bx_humano=h.zzzzzz.x");
+});

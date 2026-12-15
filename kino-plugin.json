@@ -1,10 +1,11 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "apiVersion": 37,
   "entry": "plugin.js",
   "visualBrowser": true,
+  "browser": true,
   "description": "Películas, series, anime, doramas, TV en vivo y deportes",
   "author": "xuper-plugin",
   "discoverable": true,
@@ -59,6 +60,13 @@
       "type": "password"
     },
     {
+      "key": "probarOculto",
+      "label": "Probar verificación oculta (debug)",
+      "labelEn": "Test hidden verification (debug)",
+      "type": "toggle",
+      "default": false
+    },
+    {
       "key": "audio",
       "label": "Idioma",
       "type": "select",
@@ -101,6 +109,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "c1e4447aa9805d5970a1bc7c8600117dca52ead6fd0c1bf6053ffca65c8c08d6fcb3e008600a8687541e46370a40a9369a0c3aeea7b96c0bdde1783a0aa7ac0e"
+    "value": "8db3b724dafd66854fb90a5f669b91fd1ab8a089a1118eccba7484eb4ecd057fd5f20afc5971383528fafe8ca213f7ac757e6267bdb7c2d27b54081539cb1507"
   }
 }
