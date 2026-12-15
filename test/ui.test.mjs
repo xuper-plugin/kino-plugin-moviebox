@@ -241,3 +241,17 @@ test("TV (como MegaVideo): fondo, nombre y línea como huecos de focusDetails, y
   const phone = await plugin.screen({ caps: [], state: open.state });
   assert.equal(all(phone, (n) => n.key === "tvHead").length, 0, "el celular no cambia");
 });
+
+test("TV: «Ver más» es la última tarjeta de la fila (no un botón en su encabezado) y abre la fila entera", async () => {
+  const find = (n, pred) => { if (Array.isArray(n)) { for (const x of n) { const r = find(x, pred); if (r) return r; } return null; } if (!n || typeof n !== "object") return null; if (pred(n)) return n; for (const v of Object.values(n)) { if (v && typeof v === "object") { const r = find(v, pred); if (r) return r; } } return null; };
+  const open = await plugin.screenEvent({ name: "open", state: {} });
+  const state = JSON.parse(JSON.stringify(open.state)); state.data.rails[0].ref = "fila:explorar:1";
+  const tree = await plugin.screen({ device: "tv", caps: ["focusDetails"], state });
+  const row = find(tree, (n) => n.key === "tvRail-" + state.data.rails[0].id + "-row");
+  const last = row.children[row.children.length - 1];
+  assert.deepEqual(last.onTap, { go: { browse: { ref: "fila:explorar:1", title: state.data.rails[0].title, titleEn: state.data.rails[0].title } } });
+  assert.ok(!find(tree, (n) => n.type === "TextButton" && /Ver (todo|más)/.test(n.labelText || "")), "sin botón en el encabezado");
+  const b = await plugin.browse("fila:explorar:1");
+  assert.ok(b.items.length > 0 && b.items.every((it) => it.ref && it.title));
+  assert.deepEqual(await plugin.browse("fila:explorar:1", "2"), { items: [] }, "la sección no pagina");
+});

@@ -606,7 +606,9 @@ async function loadSeccion(sec) {
     if (f === topFila) return; // esa fila se pinta como Top 10
     const items = [];
     for (const it of f.items || []) { const m = sc(toItem(it)); if (featured.has(m[0])) continue; items.push(m); if (items.length >= RAIL_SIZE) break; }
-    if (items.length >= 4) rails.push({ id: "f" + i, title: f.titulo || "", items });
+    // «Ver más» (la TV): la fila entera de la sección, cuando trae más de lo que se muestra
+    const more = (f.items || []).length > items.length + (f.items || []).filter((it) => featured.has(sc(toItem(it))[0])).length;
+    if (items.length >= 4) rails.push({ id: "f" + i, title: f.titulo || "", items, ...(more ? { ref: "fila:" + sec.seccion + ":" + i } : {}) });
   });
   return { hero, top, rails: rails.slice(0, MAX_RAILS) };
 }
@@ -725,8 +727,15 @@ function tvRail(r, focus, size = "medium") {
   const key = "tvRail-" + safeKey(r.id);
   return { type: "Column", key, gap: 8, children: [
     { type: "Text", key: key + "-t", style: "h5", bold: true, text: r.title, textEn: r.title },
-    { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: r.items.map((c) => ({
-      type: "titleCard", key: key + "-" + safeKey(c[0]), item: scard(c), size, ...(focus ? { focusData: focus(c) } : {}) })) },
+    { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: [
+      ...r.items.map((c) => ({ type: "titleCard", key: key + "-" + safeKey(c[0]), item: scard(c), size, ...(focus ? { focusData: focus(c) } : {}) })),
+      // al final de la fila, no en su encabezado: desde la última tarjeta se llega con la flecha derecha, sin subir
+      ...(r.ref ? [{ type: "Column", key: key + "-more", w: 120, h: 200, radius: "medium", background: "surfaceVariant", mainAxisAlignment: "center", crossAxisAlignment: "center", gap: 8,
+        onTap: { go: { browse: { ref: r.ref, title: r.title, titleEn: r.title } } }, children: [
+          { type: "Icon", key: key + "-moreI", name: "arrow_forward", color: "primary" },
+          { type: "Text", key: key + "-moreT", style: "label", bold: true, textAlign: "center", ...tw("Ver más", "See more") },
+        ] }] : []),
+    ] },
   ] };
 }
 function tvHome(data, L) {
@@ -1086,6 +1095,14 @@ async function homeRows() {
 // tiene offset; se re-pide con limit mayor y se corta la página. Migrar si aparece endpoint con page.
 export async function browse(ref, cursor) {
   await null; // los checks de abajo pueden lanzar: nunca antes del primer await
+  const f = /^fila:([a-z]{1,20}):(\d{1,3})$/.exec(ref || "");
+  if (f) { // «Ver más» de una fila de la pantalla: todos sus títulos (la sección no pagina)
+    if (cursor) return { items: [] };
+    const s = await apiGet("api/bfhd/seccion", { id: f[1] }, WEB_BASE);
+    const fila = ((s && s.filas) || [])[Number(f[2])];
+    if (!fila) throw kino.error("not_found", "fila no encontrada");
+    return { items: (fila.items || []).map(toItem).map(classic) };
+  }
   const m = /^q:(.+)$/.exec(ref || "");
   if (!m) throw kino.error("not_found", "fila no encontrada");
   const q = dec(m[1]);
