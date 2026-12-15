@@ -189,7 +189,7 @@ test("Verificar abre la ventana mostrando solo el reto (hide de la marca y los t
   globalThis.kino = { ...fakeKino(async () => new Response("{}", { status: 200 }), {}), visualBrowser: { available: true, open: async (o) => { opts = o; return { status: "done", stored: true }; } } };
   const P = await import("../plugin.js");
   await P.action("verificar");
-  assert.deepEqual(opts.hide, [".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"]);
+  assert.deepEqual(opts.hide, ["body > *:not(.contenido)", ".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"]);
   assert.ok(!opts.hide.some((s) => /desafio|estado|turnstile/i.test(s)), "nunca oculta el reto");
 });
 

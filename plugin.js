@@ -15,7 +15,9 @@ const BROWSER_UA = "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36
 // también puede pegarla a mano. Es la única credencial del camino web.
 // La ventana de verificación muestra solo el reto de Turnstile (#desafio y #estado): fuera el fondo de pósters,
 // la marca BETTIX y sus textos. Kino ≥ 0.9.100 aplica `hide`; uno anterior ignora la opción y muestra la página entera.
-const VERIFY_HIDE = [".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"];
+// `body > *:not(.contenido)`: tras pasar el reto la web recarga a BETTIX (#app, overlays) mientras Kino espera ver
+// bx_humano; ese selector la deja oculta entera (la página del reto guarda todo en main.contenido).
+const VERIFY_HIDE = ["body > *:not(.contenido)", ".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"];
 // La cookie renovada en oculto (kino.storage, escrita desde resolve) gana sobre la del ajuste (visualBrowser / pegada).
 // La renovada solo reemplaza bx_web: el resto del ajuste (bx_humano de Full FHD) se conserva.
 function cookieHeader() {
