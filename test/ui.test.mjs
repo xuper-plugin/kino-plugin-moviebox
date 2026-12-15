@@ -25,7 +25,7 @@ function fakeKino() {
     },
     secret: (n) => n,
     error: (c, m) => Object.assign(new Error(m), { kinoCode: c }),
-    config: { get: () => undefined },
+    config: { get: (k) => (k === "cookieHeader" ? "bx_web=test" : undefined) }, // sesión verificada por defecto
     storage: { get: (k) => store[k], set: (k, v) => { store[k] = v; } },
     log: () => {},
   };
@@ -44,6 +44,17 @@ test("screenEvent open loads the first section (Inicio/explorar) con filas", asy
   const r = await plugin.screenEvent({ name: "open", state: {} });
   assert.equal(r.state.tab, "explorar");
   assert.ok(r.state.data && Array.isArray(r.state.data.rails) && r.state.data.hero.length >= 1);
+});
+
+test("sin cookie, una pestaña pide verificación humana (needsAuth, sin fetch)", async () => {
+  const saved = globalThis.kino.config;
+  globalThis.kino.config = { get: () => undefined }; // sin sesión
+  try {
+    const r = await plugin.screenEvent({ name: "open", state: {} });
+    assert.equal(r.state.needsAuth, true);
+    assert.equal(r.state.data, null);
+    assert.equal(r.state.error, false);
+  } finally { globalThis.kino.config = saved; }
 });
 
 test("screenEvent tab series carga filas desde bfhd/seccion", async () => {

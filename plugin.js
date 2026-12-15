@@ -443,8 +443,13 @@ async function loadSection(id) {
 const LOADED = [{ hide: "tabLoading" }, { show: "homeScroll" }];
 const LOADING = [{ show: "tabLoading" }, { hide: "homeScroll" }];
 async function tabPatch(id) {
-  try { return { state: { tab: id, data: { tab: id, ...(await loadSection(id)) }, error: false, slide: 0 }, ui: LOADED }; }
-  catch (e) { log("tab failed", id, e.message); return { state: { tab: id, data: null, error: true }, ui: LOADED }; }
+  if (!cookieHeader()) return { state: { tab: id, data: null, error: false, needsAuth: true, slide: 0 }, ui: LOADED };
+  try { return { state: { tab: id, data: { tab: id, ...(await loadSection(id)) }, error: false, needsAuth: false, slide: 0 }, ui: LOADED }; }
+  catch (e) {
+    log("tab failed", id, e.message);
+    const needsAuth = isAuthError(e);
+    return { state: { tab: id, data: null, error: !needsAuth, needsAuth }, ui: LOADED };
+  }
 }
 
 // ---- Piezas del árbol ----
@@ -457,6 +462,15 @@ const heroSkeleton = (key) => ({ type: "Skeleton", key, shape: "block", height: 
 const failure = (key, retryEvent) => ({ type: "Column", key, gap: 12, crossAxisAlignment: "center", padding: 16, children: [
   { type: "errorState", key: key + "S", icon: "warning", ...tw("No pudimos cargar", "We could not load this", "title"), ...tw("Revisa tu conexión e inténtalo otra vez.", "Check your connection and try again.") },
   { type: "ElevatedButton", key: key + "R", icon: "refresh", ...tw("Reintentar", "Try again", "labelText"), onPressed: { event: retryEvent } },
+] });
+
+// ¿El error es por sesión (hay que pasar el control humano)?
+function isAuthError(e) { return !!(e && (e.kinoCode === "auth_required" || e.code === "auth_required" || /auth_required|HTTP 40[13]/.test(e.message || ""))); }
+
+// Panel que invita a pasar la verificación humana (en vez del error genérico), con un botón que abre visualBrowser.
+const verifyPrompt = (key) => ({ type: "Column", key, gap: 12, crossAxisAlignment: "center", padding: 16, children: [
+  { type: "errorState", key: key + "S", icon: "lock", ...tw("Verifica que eres humano", "Verify you're human", "title"), ...tw("MovieBox necesita que pases una verificación rápida para cargar el contenido.", "MovieBox needs a quick human check to load content.") },
+  { type: "ElevatedButton", key: key + "B", icon: "lock_open", ...tw("Verificar", "Verify", "labelText"), onPressed: { event: "verificar" } },
 ] });
 const emptyTile = (key, icon, es, en, tEs, tEn) => ({ type: "emptyState", key, icon, ...tw(es, en, "title"), ...tw(tEs, tEn) });
 
@@ -572,6 +586,7 @@ function pageNodes(state, tab, L) {
   const sec = sectionOf(tab);
   // Chips arriba = las secciones que NO van en la barra inferior (Inicio, Animación, En vivo, Deportes). En TV las da la TabBar.
   const chips = L.tv ? [] : [{ type: "Chips", key: "sectionChips", value: tab, onChanged: { ui: LOADING, event: "tab" }, options: SECTIONS.filter((s) => !s.bar).map((s) => ({ value: s.id, ...tw(s.es, s.en, "label") })) }];
+  if (state.needsAuth) return [gapTop, rows([...chips, verifyPrompt("tabVerify")]), end];
   if (state.error) return [gapTop, rows([...chips, failure("tabError", "retry")]), end];
   const data = state.data && state.data.tab === tab ? state.data : null;
   if (!data) return [heroSkeleton("heroSkeleton"), rows([...chips, railSkeleton(1), railSkeleton(2)]), end];
@@ -768,6 +783,26 @@ export async function screenEvent(ev) {
       return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
     case "tab": { const id = e.arg || e.value; return tabs.includes(id) ? tabPatch(id) : null; }
     case "retry":
+      return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
+    case "verificar": {
+      if (!kino.visualBrowser || !kino.visualBrowser.available)
+        return { toast: { text: "Este aparato no puede abrir la ventana. Pega la cookie en los ajustes.", textEn: "This device can't open the window. Paste the cookie in settings." } };
+      try {
+        const r = await kino.visualBrowser.open({
+          url: WEB_BASE + "/",
+          title: "Verificación",
+          doneWhen: { cookies: ["bx_web"] },
+          // thenEvent: Kino guarda la cookie DESPUÉS de esta llamada (reinicia el runtime) y luego envía "verificado".
+          collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header", thenEvent: "verificado" } },
+          userAgent: "browser",
+          timeoutMs: 300000,
+        });
+        if (r.status === "done" && r.stored) return { toast: { text: "Verificando…", textEn: "Verifying…" } };
+        if (r.status === "timeout") return { toast: { text: "Se agotó el tiempo. Intenta de nuevo.", textEn: "Timed out. Try again." } };
+        return { toast: { text: "No se completó la verificación.", textEn: "Verification not completed." } };
+      } catch (err) { log("verificar falló", err.message); return { toast: { text: "No se pudo verificar.", textEn: "Couldn't verify." } }; }
+    }
+    case "verificado": // Kino ya guardó bx_web: recarga la pestaña con la sesión nueva.
       return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
     case "slide":
       return { state: { slide: Number(e.value) || 0 } };

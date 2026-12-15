@@ -1,7 +1,7 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "apiVersion": 37,
   "entry": "plugin.js",
   "visualBrowser": true,
@@ -28,8 +28,13 @@
     "icon": "movie",
     "menuOpens": "screen",
     "opensFrom": [
-      "menu"
-    ]
+      "menu",
+      "settings"
+    ],
+    "settingsButton": {
+      "label": "Abrir MovieBox",
+      "labelEn": "Open MovieBox"
+    }
   },
   "color": "#00EBFF",
   "theme": {
@@ -95,6 +100,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "c32bafd2206b7e4f7d761f78c605efae9c185802f6fca4adc89f7e9e4b0117fbd54cf43ef0b90271952d738de4e2447e6554b8317809dbed93062556184d2a01"
+    "value": "647f0d0f079d6985a5ba69dd1d58f03be2d00fefaf33f3548382b7388e24afeb6cfbdcdfd3695ab3758638b0e749da670a403f3f0f4de524a47d24d662b1b40d"
   }
 }
