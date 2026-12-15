@@ -95,3 +95,32 @@ test("settings default audio is L", async () => {
   const { _t } = await import("../plugin.js");
   assert.equal(_t.audioPref(), "L");
 });
+
+// Recorre el árbol y junta cada `url` de los nodos Image (y los pósters de las tarjetas).
+function pictures(node, out = []) {
+  if (Array.isArray(node)) {
+    // tarjeta compacta del estado: [id, título, año, tipo, ref, póster]
+    if (node.length === 6 && typeof node[0] === "string" && typeof node[4] === "string") { if (node[5]) out.push(node[5]); return out; }
+    node.forEach((n) => pictures(n, out)); return out;
+  }
+  if (!node || typeof node !== "object") return out;
+  if (node.type === "Image" && node.url !== undefined) out.push(node.url);
+  if (node.poster !== undefined) out.push(node.poster);
+  for (const v of Object.values(node)) if (v && typeof v === "object") pictures(v, out);
+  return out;
+}
+
+test("Kino 0.9.100+: los pósters de cinebetix en la pantalla van como handle imageSource; antes, como URL", async () => {
+  try {
+    globalThis.kino = { ...fakeKino(), appVersion: "0.9.100" };
+    const nuevo = pictures(await plugin.screenEvent({ name: "open", state: {} }));
+    const refs = nuevo.filter((u) => u && typeof u === "object");
+    assert.ok(refs.length > 0, "hay pósters como handle");
+    assert.ok(refs.every((r) => r.source === "plugin" && /^\/api\/bfhd\/img\?/.test(r.handle)));
+    assert.ok(!nuevo.some((u) => typeof u === "string" && u.includes("/api/bfhd/img?")), "ninguna URL con cookie queda suelta");
+
+    globalThis.kino = { ...fakeKino(), appVersion: "0.9.99" };
+    const viejo = pictures(await plugin.screenEvent({ name: "open", state: {} }));
+    assert.ok(viejo.every((u) => typeof u === "string"), "un Kino viejo nunca recibe un handle (descartaría el nodo)");
+  } finally { globalThis.kino = fakeKino(); }
+});

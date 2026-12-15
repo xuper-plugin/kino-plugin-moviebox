@@ -365,7 +365,16 @@ async function recentRow() {
 
 // ---- Forma compacta de un título en el estado: [id,title,year,kind,ref,poster,overview] ----
 // Forma compacta en el estado (tope 64 KB): [id,title,year,kind,ref,poster]. SIN overview (no se pinta).
-const sc = (it) => [String(it.id), (it.title || "").slice(0, 80), it.year || "", it.kind || "movie", it.ref || String(it.id), it.poster || ""];
+// Pósters de la pantalla: desde Kino 0.9.100 un nodo de pantalla acepta handles imageSource (la cookie la pone image());
+// uno anterior descarta el nodo Image entero si recibe un handle, así que ahí sigue la URL (que sin cookie no carga).
+function screenRefs() {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(kino.appVersion || ""));
+  if (!m) return String(kino.appVersion || "") === "sdk"; // el kit de Node ya entiende handles
+  const [a, b, c] = m.slice(1).map(Number);
+  return a > 0 || b > 9 || (b === 9 && c >= 100);
+}
+const screenPic = (u) => (u && screenRefs() ? imgRef(u) : u);
+const sc = (it) => [String(it.id), (it.title || "").slice(0, 80), it.year || "", it.kind || "movie", it.ref || String(it.id), screenPic(it.poster) || ""];
 const scard = (c) => compact({ id: c[0], ref: c[4] || c[0], title: c[1], kind: c[3], year: c[2] || undefined, poster: c[5] || undefined });
 const goTitle = (c) => ({ ref: c[4] || c[0], kind: c[3], id: c[0], title: c[1] });
 
