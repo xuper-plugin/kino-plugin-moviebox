@@ -341,9 +341,22 @@ async function loadVod(sec) {
   const hero = recs.slice(0, 5).map((it) => sc(toItem(it)));
   const top = recs.slice(0, 10).map((it) => sc(toItem(it)));
   const rails = [];
-  if (sec.id === "peliculas") { const r = await recentRow(); if (r) rails.push({ id: "seen", title: r.title, items: r.items.slice(0, RAIL_SIZE).map((card) => [card.id, card.title, card.year || "", card.kind, card.ref, card.poster || ""]) }); }
+  // dedupe: las filas no repiten lo que ya está en hero/Top 10 ni entre sí.
+  const seen = new Set([...hero, ...top].map((c) => c[0]));
+  if (sec.id === "peliculas") {
+    const r = await recentRow();
+    if (r) { const items = r.items.slice(0, RAIL_SIZE).map((card) => [card.id, card.title, card.year || "", card.kind, card.ref, card.poster || ""]); items.forEach((c) => seen.add(c[0])); rails.push({ id: "seen", title: r.title, items }); }
+  }
   (d.shelves || []).forEach((s, i) => {
-    const items = (s.items || []).filter(sec.pick).slice(0, RAIL_SIZE).map((it) => sc(toItem(it)));
+    const items = [];
+    for (const it of s.items || []) {
+      if (!sec.pick(it)) continue;
+      const m = sc(toItem(it));
+      if (seen.has(m[0])) continue;
+      seen.add(m[0]);
+      items.push(m);
+      if (items.length >= RAIL_SIZE) break;
+    }
     if (items.length) rails.push({ id: "r" + i, title: s.title || s.name || "", items });
   });
   return { hero, top, rails: rails.slice(0, MAX_RAILS) };
@@ -351,7 +364,14 @@ async function loadVod(sec) {
 async function loadDoramas() {
   const rows = await doramasRows();
   const hero = (rows[0] ? rows[0].items : []).slice(0, 5).map(sc);
-  return { hero, rails: rows.slice(0, MAX_RAILS).map((r, i) => ({ id: "dr" + i, title: r.title, items: r.items.slice(0, RAIL_SIZE).map(sc) })) };
+  const seen = new Set(hero.map((c) => c[0])); // dedupe entre filas y contra el hero
+  const rails = [];
+  rows.forEach((r, i) => {
+    const items = [];
+    for (const it of r.items) { const c = sc(it); if (seen.has(c[0])) continue; seen.add(c[0]); items.push(c); if (items.length >= RAIL_SIZE) break; }
+    if (items.length) rails.push({ id: "dr" + i, title: r.title, items });
+  });
+  return { hero, rails: rails.slice(0, MAX_RAILS) };
 }
 async function loadLive() {
   const cols = await channelsData();
@@ -615,9 +635,17 @@ export async function home() {
   const data = (r && r.data) || {};
   const rows = [];
   const recent = await recentRow();
-  if (recent) rows.push(recent);
+  const seen = new Set(); // dedupe: cada título en una sola fila (las shelves se solapan mucho)
+  if (recent) { rows.push(recent); recent.items.forEach((it) => seen.add(it.id)); }
   (data.shelves || []).forEach((shelf, i) => {
-    const items = (shelf.items || []).slice(0, 30).map(toItem); // cap por fila: el catálogo real trae cientos de ítems por shelf
+    const items = [];
+    for (const it of shelf.items || []) {
+      const m = toItem(it);
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      items.push(m);
+      if (items.length >= 30) break;
+    }
     if (items.length) rows.push({ id: shelfId(i), title: shelf.title || shelf.name || "", items });
   });
   return rows.slice(0, 20);
