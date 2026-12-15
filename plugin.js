@@ -640,11 +640,11 @@ async function verifyWindow(thenEvent) {
     const r = await kino.visualBrowser.open({
       url: WEB_BASE + "/",
       title: "Verificación",
-      // Kino 0.9.100+ ve bx_humano (Path=/api/bfhd) cuando la página pide /api/bfhd/… (lo hace al entrar): se espera a las dos.
+      // Kino 0.9.100+ ve bx_humano (Path=/api/bfhd) gracias a cookiePaths: la ventana se cierra en cuanto llegan las dos.
       // Uno anterior nunca la ve: esperarla dejaría la ventana abierta hasta el tiempo límite.
       doneWhen: { cookies: screenRefs() ? ["bx_web", "bx_humano"] : ["bx_web"] },
       // thenEvent: Kino guarda las cookies DESPUÉS de esta llamada (reinicia el runtime) y luego envía el evento.
-      collect: { cookies: ["bx_web", "bx_humano"], storeAs: { setting: "cookieHeader", format: "header", thenEvent } },
+      collect: { cookies: ["bx_web", "bx_humano"], cookiePaths: ["/api/bfhd"], storeAs: { setting: "cookieHeader", format: "header", thenEvent } },
       userAgent: "browser",
       hide: VERIFY_HIDE,
       timeoutMs: 300000,
@@ -1140,7 +1140,7 @@ export async function action(key) {
       url: WEB_BASE + "/",
       title: "Verificación",
       doneWhen: { cookies: screenRefs() ? ["bx_web", "bx_humano"] : ["bx_web"] }, // ver verifyWindow
-      collect: { cookies: ["bx_web", "bx_humano"], storeAs: { setting: "cookieHeader", format: "header" } },
+      collect: { cookies: ["bx_web", "bx_humano"], cookiePaths: ["/api/bfhd"], storeAs: { setting: "cookieHeader", format: "header" } },
       userAgent: "browser",
       hide: VERIFY_HIDE,
       timeoutMs: 300000,

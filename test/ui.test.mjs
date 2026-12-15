@@ -150,6 +150,7 @@ test("Activar Full FHD (Kino 0.9.100+) abre la ventana de Verificar y espera las
     assert.deepEqual(opts.doneWhen, { cookies: ["bx_web", "bx_humano"] });
     assert.deepEqual(opts.collect.cookies, ["bx_web", "bx_humano"]);
     assert.equal(opts.collect.storeAs.thenEvent, "fullfhdListo");
+    assert.deepEqual(opts.collect.cookiePaths, ["/api/bfhd"], "Kino lee bx_humano en su ruta sin esperar a que la web la pida");
     assert.ok(Array.isArray(opts.hide), "la misma ventana limpia de Verificar");
 
     const humano = "bx_humano=h." + (Math.floor(Date.now() / 1000) + 3600).toString(36) + ".x";
