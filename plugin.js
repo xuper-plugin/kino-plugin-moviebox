@@ -371,7 +371,7 @@ async function loadSports() {
       for (const n of [x.canal, x.nombre]) if (n && !canales.includes(n)) canales.push(n);
       if (x.web) { const m = /stream=([^&]+)/.exec(x.web); if (m && !canales.includes(m[1])) canales.push(m[1]); } // slug tvf90, suele igualar el nombre normalizado
     }
-    return compact({ local: e.local, visitante: e.visitante, liga: e.liga, matchId: e.matchId, localLogo: e.localLogo, visitanteLogo: e.visitanteLogo, marcador: e.marcador, canales: canales.slice(0, 8) });
+    return compact({ deporte: e.deporte, liga: e.liga, inicio: e.inicio, local: e.local, visitante: e.visitante, matchId: e.matchId, localLogo: e.localLogo, visitanteLogo: e.visitanteLogo, marcador: e.marcador, canales: canales.slice(0, 8) });
   });
   return { sports: true, eventos: slim };
 }
@@ -486,20 +486,40 @@ async function channelSearchCompact(q) {
   return out;
 }
 
-// Deportes: lista de eventos con marcador en vivo; al tocar, busca y reproduce el canal del evento.
+// Deportes: tarjetas por evento (logos de equipos, marcador/VS, hora, EN VIVO), agrupadas por deporte.
+function teamBlock(logo, name, i, side) {
+  return { type: "Column", key: "tm" + side + i, flex: 1, gap: 4, crossAxisAlignment: "center", children: [
+    logo ? { type: "Image", key: "tl" + side + i, url: logo, width: 48, aspect: "1:1", fit: "contain", alt: name || "" } : { type: "Spacer", key: "ts" + side + i, h: 48 },
+    { type: "Text", key: "tn" + side + i, style: "caption", bold: true, maxLines: 2, textAlign: "center", text: name || "" },
+  ] };
+}
+function eventCard(e, i) {
+  const m = e.marcador;
+  const live = m && m.estado === "live";
+  const hora = (/T(\d\d:\d\d)/.exec(e.inicio || "") || [])[1] || "";
+  const canWatch = Array.isArray(e.canales) && e.canales.length;
+  const center = { type: "Column", key: "ecc" + i, gap: 4, crossAxisAlignment: "center", children: [
+    m ? { type: "Text", key: "es" + i, style: "h3", bold: true, text: m.local + "  -  " + m.visitante, ...(live ? { color: "primary" } : {}) }
+      : { type: "Text", key: "evs" + i, style: "h5", bold: true, color: "muted", ...tw("VS", "VS") },
+    live ? { type: "Row", key: "eb" + i, alignSelf: "center", padding: { x: 8, y: 4 }, radius: "small", background: "primary", children: [{ type: "Text", key: "et" + i, style: "label", bold: true, ...tw("● EN VIVO", "● LIVE") }] }
+         : hora ? { type: "Text", key: "eh" + i, style: "caption", color: "muted", text: hora } : { type: "Spacer", key: "esp" + i, h: 16 },
+  ] };
+  return { type: "Column", key: "evcard" + i, background: "surface", radius: "medium", padding: 12, gap: 8, ...(canWatch ? { onTap: { event: "sportsWatch", arg: String(i) } } : {}), children: [
+    { type: "Row", key: "evrow" + i, crossAxisAlignment: "center", gap: 8, children: [teamBlock(e.localLogo, e.local, i, "L"), center, teamBlock(e.visitanteLogo, e.visitante, i, "V")] },
+    { type: "Text", key: "evlg" + i, style: "caption", color: "muted", maxLines: 1, textAlign: "center", text: [e.liga, canWatch ? null : "sin canal"].filter(Boolean).join(" · ") },
+  ] };
+}
 function sportsNodes(data) {
   const evs = (data.eventos || []).slice(0, 40);
   if (!evs.length) return [emptyTile("noSports", "sports_soccer", "Sin eventos", "No events", "No hay eventos deportivos ahora.", "No sports events right now.")];
-  const row = (e, i) => {
-    const m = e.marcador;
-    const score = m ? m.local + " - " + m.visitante : "";
-    const sub = [e.liga, m && m.estado === "live" ? "EN VIVO" : null].filter(Boolean).join(" · ");
-    const canWatch = Array.isArray(e.canales) && e.canales.length;
-    return { type: "ListTile", key: "ev" + i, title: e.local + " vs " + e.visitante + (score ? "  (" + score + ")" : ""), subtitle: sub || undefined,
-      ...(canWatch ? { onTap: { event: "sportsWatch", arg: String(i) } } : {}),
-      leading: e.localLogo ? { type: "Image", key: "evl" + i, url: e.localLogo, width: 40, aspect: "1:1", fit: "contain", alt: "" } : undefined };
-  };
-  return [heading("sportsH", "Agenda deportiva", "Sports schedule"), ...evs.map(row)];
+  const groups = {}, order = [];
+  evs.forEach((e, i) => { const d = e.deporte || "Otros"; if (!groups[d]) { groups[d] = []; order.push(d); } groups[d].push(eventCard(e, i)); });
+  const out = [heading("sportsH", "Agenda deportiva", "Sports schedule")];
+  for (const d of order) {
+    out.push({ type: "Text", key: "sph-" + safeKey(d), style: "h5", bold: true, text: d });
+    out.push({ type: "GridView", key: "spg-" + safeKey(d), columns: { compact: 1, medium: 2, expanded: 2 }, gap: 12, children: groups[d] });
+  }
+  return out;
 }
 
 function pageNodes(state, tab, L) {
