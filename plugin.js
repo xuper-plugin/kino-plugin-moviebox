@@ -494,7 +494,15 @@ function screenRefs() {
 }
 const screenPic = (u) => (u && screenRefs() ? imgRef(u) : u);
 const sc = (it) => [String(it.id), (it.title || "").slice(0, 80), it.year || "", it.kind || "movie", it.ref || String(it.id), screenPic(it.poster) || ""];
-const scard = (c) => compact({ id: c[0], ref: c[4] || c[0], title: c[1], kind: c[3], year: c[2] || undefined, poster: c[5] || undefined });
+// La imagen horizontal de un título de bfhd: la del póster con k=b (la misma que da bfhd/title como backdrop). Las
+// tarjetas del Inicio son 16:9; sin backdrop Kino recorta el póster vertical. Se calcula al dibujar (no ocupa estado).
+function backdropOf(p) {
+  const wide = (h) => (/[?&]k=v(&|$)/.test(h) ? h.replace(/([?&]k=)v(?=&|$)/, "$1b").replace(/([?&]w=)\d+/, "$1780") : null);
+  if (p && typeof p === "object" && p.source === "plugin" && typeof p.handle === "string") { const h = wide(p.handle); return h ? { source: "plugin", handle: h } : undefined; }
+  if (typeof p === "string" && p.startsWith(BFHD_IMG)) return wide(p) || undefined;
+  return undefined;
+}
+const scard = (c) => compact({ id: c[0], ref: c[4] || c[0], title: c[1], kind: c[3], year: c[2] || undefined, poster: c[5] || undefined, backdrop: backdropOf(c[5]) });
 const goTitle = (c) => ({ ref: c[4] || c[0], kind: c[3], id: c[0], title: c[1] });
 
 // ---- Layout / escalas (como archive) ----
@@ -756,7 +764,7 @@ function slide(c, i, L) {
   const kind = c[3] === "series" ? ["Serie", "Series"] : ["Película", "Film"];
   const sideL = sp(20 + L.left), sideR = sp(20 + L.right);
   return { type: "Stack", key: "slide-" + safeKey(c[0]), h: HERO_H, onTap: { go: { title: goTitle(c) } }, children: [
-    { type: "Image", key: "slideImg-" + safeKey(c[0]), url: c[5], fit: "cover", h: HERO_H, alt: c[1], positioned: FILL },
+    { type: "Image", key: "slideImg-" + safeKey(c[0]), url: backdropOf(c[5]) || c[5], fit: "cover", h: HERO_H, alt: c[1], positioned: FILL }, // horizontal si la hay
     { type: "Image", key: "slideScrim-" + safeKey(c[0]), url: SCRIM, fit: "cover", alt: "", positioned: { left: 0, right: 0, bottom: 0, height: 240 } },
     { type: "Column", key: "slideText-" + safeKey(c[0]), gap: 12, positioned: { left: sideL, right: sideR, bottom: 16 }, children: [
       { type: "Row", key: "slideTagBox-" + safeKey(c[0]), alignSelf: "start", padding: { x: 8, y: 4 }, radius: "small", background: "primary", children: [{ type: "Text", key: "slideTag-" + safeKey(c[0]), style: "label", bold: true, ...tw("DESTACADO #" + (i + 1), "FEATURED #" + (i + 1)) }] },

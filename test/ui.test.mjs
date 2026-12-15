@@ -184,3 +184,19 @@ test("tras verificar, la pantalla normal (esqueleto) sale al instante y un tic c
   assert.equal(after.every, undefined);
   assert.equal(await plugin.screenEvent({ name: "loadTab", state: { ...state, ...t.state } }), null, "un tic de más no hace nada");
 });
+
+test("las tarjetas de las filas llevan el backdrop horizontal (k=b) además del póster: Kino no recorta el vertical", async () => {
+  try {
+    globalThis.kino = { ...fakeKino(), appVersion: "0.9.100" };
+    const open = await plugin.screenEvent({ name: "open", state: {} });
+    const tree = await plugin.screen({ caps: [], state: open.state });
+    const items = [];
+    (function walk(n) { if (Array.isArray(n)) return n.forEach(walk); if (!n || typeof n !== "object") return; if (n.type === "titleRail") items.push(...n.items); Object.values(n).forEach((v) => v && typeof v === "object" && walk(v)); })(tree);
+    const bfhd = items.filter((it) => it.poster && it.poster.handle);
+    assert.ok(bfhd.length > 0);
+    for (const it of bfhd) {
+      assert.match(it.backdrop.handle, /[?&]k=b(&|$)/);
+      assert.equal(it.backdrop.handle.replace("k=b", "k=v").replace(/w=\d+/, ""), it.poster.handle.replace(/w=\d+/, ""), "el mismo título");
+    }
+  } finally { globalThis.kino = fakeKino(); }
+});
