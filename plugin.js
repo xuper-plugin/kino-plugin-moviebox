@@ -320,9 +320,11 @@ const safeKey = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_");
 
 // ---- Secciones (tabs) ----
 const SECTIONS = [
-  { id: "peliculas", es: "Películas", en: "Movies", icon: "movie", pick: (it) => it.type === "movie" },
-  { id: "series", es: "Series", en: "Series", icon: "tv", pick: (it) => it.type === "tv" },
-  { id: "anime", es: "Anime", en: "Anime", icon: "star", pick: (it) => it.type === "anime" },
+  { id: "explorar", es: "Inicio", en: "Home", icon: "home", seccion: "explorar", recent: true },
+  { id: "peliculas", es: "Películas", en: "Movies", icon: "movie", seccion: "peliculas" },
+  { id: "series", es: "Series", en: "Series", icon: "tv", seccion: "series" },
+  { id: "anime", es: "Anime", en: "Anime", icon: "star", seccion: "anime" },
+  { id: "animacion", es: "Animación", en: "Animation", icon: "brush", seccion: "animacion" },
   { id: "doramas", es: "Doramas", en: "Doramas", icon: "favorite", kind: "doramas" },
   { id: "envivo", es: "TV en vivo", en: "Live TV", icon: "live_tv", kind: "live" },
   { id: "deportes", es: "Deportes", en: "Sports", icon: "sports_soccer", kind: "sports" },
@@ -339,42 +341,36 @@ async function vodHomeRaw() {
 async function vodHomeData() { if (!_homeCache) { const r = await vodHomeRaw(); _homeCache = (r && r.data) || {}; } return _homeCache; }
 
 // El estado tiene tope de 64 KB: capamos ítems por fila y nº de filas (como archive, RAIL_SIZE 20).
-const RAIL_SIZE = 20, MAX_RAILS = 12, LIVE_PER_COL = 18, MAX_EVENTS = 30;
-async function loadVod(sec) {
-  const d = await vodHomeData();
-  const recs = (d.recommends || []).filter(sec.pick);
-  const hero = recs.slice(0, 5).map((it) => sc(toItem(it)));
-  const top = recs.slice(0, 10).map((it) => sc(toItem(it)));
+const RAIL_SIZE = 14, MAX_RAILS = 10, LIVE_PER_COL = 18, MAX_EVENTS = 30;
+// Carga una sección VOD desde cinebetix.com/api/bfhd/seccion?id= : destacados -> hero/Top 10,
+// la fila "Top 10 en X hoy" -> Top 10 numerado, el resto de filas -> rails. Items shape bfhd.
+async function loadSeccion(sec) {
+  const s = await apiGet("api/bfhd/seccion", { id: sec.seccion }, WEB_BASE);
+  const dest = (s && s.destacados) || [];
+  const filas = (s && s.filas) || [];
+  const hero = dest.slice(0, 5).map((it) => sc(toItem(it)));
+  const topFila = filas.find((f) => /top\s*10/i.test(f.titulo || ""));
+  const top = (((topFila && topFila.items) || dest)).slice(0, 10).map((it) => sc(toItem(it)));
+  const featured = new Set(hero.map((c) => c[0])); // solo no repetir el hero en las filas
   const rails = [];
-  // dedupe: las filas no repiten lo que ya está en hero/Top 10 ni entre sí.
-  const seen = new Set([...hero, ...top].map((c) => c[0]));
-  if (sec.id === "peliculas") {
-    const r = await recentRow();
-    if (r) { const items = r.items.slice(0, RAIL_SIZE).map((card) => [card.id, card.title, card.year || "", card.kind, card.ref, card.poster || ""]); items.forEach((c) => seen.add(c[0])); rails.push({ id: "seen", title: r.title, items }); }
-  }
-  (d.shelves || []).forEach((s, i) => {
+  if (sec.recent) { const r = await recentRow(); if (r) rails.push({ id: "seen", title: r.title, items: r.items.slice(0, RAIL_SIZE).map((card) => [card.id, card.title, card.year || "", card.kind, card.ref, card.poster || ""]) }); }
+  filas.forEach((f, i) => {
+    if (f === topFila) return; // esa fila se pinta como Top 10
     const items = [];
-    for (const it of s.items || []) {
-      if (!sec.pick(it)) continue;
-      const m = sc(toItem(it));
-      if (seen.has(m[0])) continue;
-      seen.add(m[0]);
-      items.push(m);
-      if (items.length >= RAIL_SIZE) break;
-    }
-    if (items.length) rails.push({ id: "r" + i, title: s.title || s.name || "", items });
+    for (const it of f.items || []) { const m = sc(toItem(it)); if (featured.has(m[0])) continue; items.push(m); if (items.length >= RAIL_SIZE) break; }
+    if (items.length >= 4) rails.push({ id: "f" + i, title: f.titulo || "", items });
   });
   return { hero, top, rails: rails.slice(0, MAX_RAILS) };
 }
 async function loadDoramas() {
   const rows = await doramasRows();
   const hero = (rows[0] ? rows[0].items : []).slice(0, 5).map(sc);
-  const seen = new Set(hero.map((c) => c[0])); // dedupe entre filas y contra el hero
+  const featured = new Set(hero.map((c) => c[0])); // solo no repetir el hero; filas completas
   const rails = [];
   rows.forEach((r, i) => {
     const items = [];
-    for (const it of r.items) { const c = sc(it); if (seen.has(c[0])) continue; seen.add(c[0]); items.push(c); if (items.length >= RAIL_SIZE) break; }
-    if (items.length) rails.push({ id: "dr" + i, title: r.title, items });
+    for (const it of r.items) { const c = sc(it); if (featured.has(c[0])) continue; items.push(c); if (items.length >= RAIL_SIZE) break; }
+    if (items.length >= 4) rails.push({ id: "dr" + i, title: r.title, items });
   });
   return { hero, rails: rails.slice(0, MAX_RAILS) };
 }
@@ -421,7 +417,7 @@ async function loadSection(id) {
   if (sec.kind === "doramas") return loadDoramas();
   if (sec.kind === "live") return loadLive();
   if (sec.kind === "sports") return loadSports();
-  return loadVod(sec);
+  return loadSeccion(sec);
 }
 
 const LOADED = [{ hide: "tabLoading" }, { show: "homeScroll" }];

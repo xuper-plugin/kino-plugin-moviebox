@@ -10,6 +10,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const homeFix = readFileSync(join(root, "test/fixtures/vod-home.json"), "utf8");
 const eventosFix = readFileSync(join(root, "test/fixtures/eventos.json"), "utf8");
 const marcadoresFix = readFileSync(join(root, "test/fixtures/marcadores.json"), "utf8");
+const seccionFix = readFileSync(join(root, "test/fixtures/seccion.json"), "utf8");
 
 function fakeKino() {
   const store = {};
@@ -17,6 +18,7 @@ function fakeKino() {
     fetch: async (url) => {
       const u = new URL(url);
       if (u.pathname === "/api/vod/home") return new Response(homeFix, { status: 200, headers: { "content-type": "application/json" } });
+      if (u.pathname === "/api/bfhd/seccion") return new Response(seccionFix, { status: 200, headers: { "content-type": "application/json" } });
       if (u.pathname === "/deportes/eventos.json") return new Response(eventosFix, { status: 200, headers: { "content-type": "application/json" } });
       if (u.pathname === "/deportes/marcadores.json") return new Response(marcadoresFix, { status: 200, headers: { "content-type": "application/json" } });
       return new Response("{}", { status: 200 });
@@ -38,10 +40,16 @@ test("screen returns a Scaffold root (immersive context)", async () => {
   assert.ok(node.body && node.body.type === "Stack");
 });
 
-test("screenEvent open loads the first section (peliculas)", async () => {
+test("screenEvent open loads the first section (Inicio/explorar) con filas", async () => {
   const r = await plugin.screenEvent({ name: "open", state: {} });
-  assert.equal(r.state.tab, "peliculas");
-  assert.ok(r.state.data && Array.isArray(r.state.data.rails));
+  assert.equal(r.state.tab, "explorar");
+  assert.ok(r.state.data && Array.isArray(r.state.data.rails) && r.state.data.hero.length >= 1);
+});
+
+test("screenEvent tab series carga filas desde bfhd/seccion", async () => {
+  const r = await plugin.screenEvent({ name: "tab", arg: "series", state: {} });
+  assert.equal(r.state.tab, "series");
+  assert.ok(r.state.data.rails.some((x) => /Recién agregados|Nuevos episodios/.test(x.title)), "filas curadas de la sección");
 });
 
 test("screenEvent deportes tab loads sports events", async () => {

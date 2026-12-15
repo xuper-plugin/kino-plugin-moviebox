@@ -1,0 +1,206 @@
+{
+ "id": "series",
+ "total": 9617,
+ "destacados": [
+  {
+   "id": "5E74ABE8000548AB876C7DCDB4FDFD9E",
+   "type": "series",
+   "kind": "series",
+   "isSeries": true,
+   "animacion": false,
+   "title": "Line of Fire",
+   "year": 2026,
+   "poster": "/api/bfhd/img?id=5E74ABE8000548AB876C7DCDB4FDFD9E&k=v&w=342",
+   "tmdbId": null,
+   "seasons": 2
+  },
+  {
+   "id": "294B68C2CBD94C04A33094811CAFD310",
+   "type": "series",
+   "kind": "series",
+   "isSeries": true,
+   "animacion": false,
+   "title": "Nocturno",
+   "year": 2026,
+   "poster": "/api/bfhd/img?id=294B68C2CBD94C04A33094811CAFD310&k=v&w=342",
+   "tmdbId": null,
+   "seasons": 2
+  },
+  {
+   "id": "290AE4C739824BBEA99B52F9C0482E86",
+   "type": "series",
+   "kind": "series",
+   "isSeries": true,
+   "animacion": false,
+   "title": "Stick el Swing Perfecto",
+   "year": 2025,
+   "poster": "/api/bfhd/img?id=290AE4C739824BBEA99B52F9C0482E86&k=v&w=342",
+   "tmdbId": null,
+   "seasons": 3
+  }
+ ],
+ "filas": [
+  {
+   "id": "nuevos",
+   "titulo": "Recién agregados",
+   "items": [
+    {
+     "id": "2CA9B1B156634B2C92DAF5959ACFF90F",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "La ley y el orden",
+     "year": 2001,
+     "poster": "/api/bfhd/img?id=2CA9B1B156634B2C92DAF5959ACFF90F&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 16
+    },
+    {
+     "id": "0AD50A7AF4C242638CA59C9FFFF22182",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "Ley y orden: Unidad de Víctimas Especiales",
+     "year": 1999,
+     "poster": "/api/bfhd/img?id=0AD50A7AF4C242638CA59C9FFFF22182&k=v&w=342",
+     "tmdbId": "2734",
+     "seasons": 29
+    },
+    {
+     "id": "0CF2F133D2B848718010F1551E39ABD5",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": true,
+     "title": "Princesita Sofía: Magia Real",
+     "year": 2026,
+     "poster": "/api/bfhd/img?id=0CF2F133D2B848718010F1551E39ABD5&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 2
+    },
+    {
+     "id": "374039E2166C4FA9B48541ED513AEB04",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "Murder in a Small Town",
+     "year": 2024,
+     "poster": "/api/bfhd/img?id=374039E2166C4FA9B48541ED513AEB04&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 3
+    }
+   ]
+  },
+  {
+   "id": "episodios",
+   "titulo": "Nuevos episodios",
+   "items": [
+    {
+     "id": "4265F52789D54CB0855B4429DCF1ECC0",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "Ciudad de Dios: La lucha sigue",
+     "year": 2024,
+     "poster": "/api/bfhd/img?id=4265F52789D54CB0855B4429DCF1ECC0&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 2
+    },
+    {
+     "id": "18BD95EC9841485CB76C824C8FADDB4C",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "De nueve a seis",
+     "year": 2026,
+     "poster": "/api/bfhd/img?id=18BD95EC9841485CB76C824C8FADDB4C&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 2
+    },
+    {
+     "id": "55C03D34186A44259FB296A1C6DD0AAF",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "El don",
+     "year": 2026,
+     "poster": "/api/bfhd/img?id=55C03D34186A44259FB296A1C6DD0AAF&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 1
+    },
+    {
+     "id": "B8AAA011A75A478CBE4BEFAE74917937",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "Dexter: Resurrección",
+     "year": 2025,
+     "poster": "/api/bfhd/img?id=B8AAA011A75A478CBE4BEFAE74917937&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 2
+    }
+   ]
+  },
+  {
+   "id": "top10",
+   "titulo": "Top 10 en Series hoy",
+   "items": [
+    {
+     "id": "4265F52789D54CB0855B4429DCF1ECC0",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "Ciudad de Dios: La lucha sigue",
+     "year": 2024,
+     "poster": "/api/bfhd/img?id=4265F52789D54CB0855B4429DCF1ECC0&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 2
+    },
+    {
+     "id": "D6600C44781E42FAAC47F2E8F4EC5C2D",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "The Chosen",
+     "year": 2019,
+     "poster": "/api/bfhd/img?id=D6600C44781E42FAAC47F2E8F4EC5C2D&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 5
+    },
+    {
+     "id": "344AB0A58B4D4637B302720977E7E176",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "Maxton Hall: Un mundo entre nosotros",
+     "year": 2024,
+     "poster": "/api/bfhd/img?id=344AB0A58B4D4637B302720977E7E176&k=v&w=342",
+     "tmdbId": null,
+     "seasons": 4
+    },
+    {
+     "id": "F9FF19615863BC084332A097C8B422C4",
+     "type": "series",
+     "kind": "series",
+     "isSeries": true,
+     "animacion": false,
+     "title": "El señor de los anillos: Los anillos de poder",
+     "year": 2022,
+     "poster": "/api/bfhd/img?id=F9FF19615863BC084332A097C8B422C4&k=v&w=342",
+     "tmdbId": "84773",
+     "seasons": 3
+    }
+   ]
+  }
+ ]
+}
