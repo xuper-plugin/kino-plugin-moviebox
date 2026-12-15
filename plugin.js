@@ -437,13 +437,27 @@ function heroNode(hero, state, L) {
   return [hero.length === 1 ? pages[0] : { type: "PageView", key: "hero" + hero.length, h: HERO_H, autoPlayMs: 6000, onPageChanged: "slide", children: pages }];
 }
 
-// Canales en vivo: grid de logos; al tocar, reproduce vía resolve(live:<code>).
-function liveGrid(groups) {
-  const cell = (c) => ({ type: "Column", key: "ch-" + safeKey(c[0]), gap: 4, onTap: { go: { play: { ref: c[4], kind: "live", id: c[0], title: c[1] } } }, children: [
+// Una tarjeta de canal (logo); al tocar, reproduce vía resolve(live:<code>).
+function liveCell(c) {
+  return { type: "Column", key: "ch-" + safeKey(c[0]), gap: 4, onTap: { go: { play: { ref: c[4], kind: "live", id: c[0], title: c[1] } } }, children: [
     { type: "Image", key: "chImg-" + safeKey(c[0]), url: c[5] || undefined, aspect: "16:9", fit: "contain", radius: "medium", background: "surfaceVariant", alt: c[1] },
     { type: "Text", key: "chName-" + safeKey(c[0]), style: "caption", maxLines: 1, textAlign: "center", text: c[1] },
-  ] });
-  return groups.map((g, i) => ({ type: "Column", key: "lvcol" + i, gap: 8, children: [heading("lvh" + i, g.title, g.title), { type: "GridView", key: "lvgrid" + i, columns: GRID, gap: 12, children: g.items.map(cell) }] }));
+  ] };
+}
+// Canales en vivo: un grid por columna/categoría.
+function liveGrid(groups) {
+  return groups.map((g, i) => ({ type: "Column", key: "lvcol" + i, gap: 8, children: [heading("lvh" + i, g.title, g.title), { type: "GridView", key: "lvgrid" + i, columns: GRID, gap: 12, children: g.items.map(liveCell) }] }));
+}
+// Búsqueda de canales (para el buscador cuando estás en TV en vivo): filtra webPlayable por nombre.
+async function channelSearchCompact(q) {
+  const cols = await channelsData();
+  const needle = (q || "").toLowerCase();
+  const out = [];
+  for (const c of cols) for (const x of c.liveAddressList || []) {
+    if (x.webPlayable && (x.channelName || "").toLowerCase().includes(needle)) out.push([x.channelCode, x.channelName || "", "", "live", "live:" + enc(x.channelCode), x.logoUrl || ""]);
+    if (out.length >= 50) return out;
+  }
+  return out;
 }
 
 // Deportes: lista de eventos con marcador en vivo (info; sin reproducir en v1).
@@ -489,8 +503,9 @@ const SEARCHING = { ui: [{ show: "searchLoading" }, { hide: "foundBody" }], even
 const SEARCHED = [{ hide: "searchLoading" }, { show: "foundBody" }];
 function foundBody(state) {
   if (state.searchError) return failure("searchError", "search");
-  if (!Array.isArray(state.found)) return { type: "Text", key: "searchHint", color: "muted", padding: 16, ...tw("Escribe un título y pulsa buscar.", "Type a title and press search.") };
-  if (!state.found.length) return emptyTile("noResults", "search", "Sin resultados", "No results", "Prueba con otro título.", "Try another title.");
+  if (!Array.isArray(state.found)) return { type: "Text", key: "searchHint", color: "muted", padding: 16, ...tw("Escribe y pulsa buscar.", "Type and press search.") };
+  if (!state.found.length) return emptyTile("noResults", "search", "Sin resultados", "No results", "Prueba con otro nombre.", "Try another name.");
+  if (state.foundLive) return { type: "GridView", key: "foundLiveGrid", columns: GRID, gap: 12, children: state.found.map(liveCell) };
   return { type: "titleGrid", key: "foundGrid", columns: GRID, items: state.found.map(scard) };
 }
 
@@ -659,8 +674,12 @@ export async function screenEvent(ev) {
     case "search": {
       const text = String(e.arg || e.value || (state.inputs && state.inputs.q) || "").trim();
       if (!text) return { toast: { text: "Escribe qué buscar", textEn: "Type what to look for" }, ui: SEARCHED };
-      try { const found = await search({ q: text }); return { state: { found: found.slice(0, 60).map(sc), searchQ: text, searchError: false }, ui: SEARCHED }; }
-      catch (err) { log("screen search failed", err.message); return { state: { found: null, searchQ: text, searchError: true }, ui: SEARCHED }; }
+      const live = state.tab === "envivo"; // en TV en vivo, el buscador filtra canales
+      try {
+        if (live) { const chans = await channelSearchCompact(text); return { state: { found: chans, foundLive: true, searchQ: text, searchError: false }, ui: SEARCHED }; }
+        const found = await search({ q: text });
+        return { state: { found: found.slice(0, 60).map(sc), foundLive: false, searchQ: text, searchError: false }, ui: SEARCHED };
+      } catch (err) { log("screen search failed", err.message); return { state: { found: null, foundLive: live, searchQ: text, searchError: true }, ui: SEARCHED }; }
     }
     case "openSettings":
       return { route: { push: "settings" } };
