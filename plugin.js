@@ -661,9 +661,6 @@ async function verifyWindow(thenEvent) {
 const KOFI = "https://ko-fi.com/xuperplugins";
 const CAFECITO = "https://cafecito.app/xuperpluginx";
 const PW = {
-  title: ["Bienvenido a MovieBox", "Welcome to MovieBox"],
-  body: ["Películas, series, anime, doramas, TV en vivo y deportes en un solo lugar, sin cuentas ni suscripciones. Lo mantenemos al día cada vez que la fuente cambia, y eso lleva trabajo.",
-    "Movies, series, anime, dramas, live TV and sports in one place, with no accounts or subscriptions. We keep it working every time the source changes, and that takes work."],
   support: ["¿Quieres apoyar?", "Want to support?"],
   pitch: ["Apoyar es voluntario: si MovieBox te sirve, con lo que quieras, desde 1 dólar, nos ayudas a mantenerlo vivo para ti y para todos.",
     "Support is voluntary: if MovieBox is useful to you, any amount from 1 dollar helps keep it alive for you and everyone."],
@@ -682,9 +679,6 @@ function paywallView(c) {
   ] });
   const enter = { type: "ElevatedButton", key: "pwEnter", icon: "lock", ...(tv ? { autofocus: true } : {}), ...pw("enter", "labelText"), onPressed: { event: "verificar" } };
   const children = [
-    { type: "Image", key: "pwMark", url: MOVIEBOX_LOGO, fit: "contain", h: 48, w: 240, alt: "MovieBox" },
-    { type: "Text", key: "pwTitle", style: "h2", bold: true, textAlign: "center", ...pw("title") },
-    { type: "Text", key: "pwBody", style: "p", textAlign: "center", ...pw("body") },
     tv
       ? { type: "Column", key: "pwSupportIn", gap: 12, crossAxisAlignment: "center", children: [
           { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", ...pw("support") },

@@ -130,7 +130,7 @@ test("sin sesión sale la bienvenida (apoyo + Ingresar): ni chips, ni buscar, ni
   const state = { tab: "explorar", needsAuth: true, data: null };
   for (const ctx of [{ caps: ["immersive"], insets: { top: 37, bottom: 24 } }, { caps: [] }, { device: "tv" }]) {
     const k = keysOf(await plugin.screen({ ...ctx, state }));
-    assert.ok(k.has("pwEnter") && k.has("pwTitle"), "la bienvenida con «Ingresar» está");
+    assert.ok(k.has("pwEnter") && k.has("pwSupport"), "la bienvenida con «Ingresar» está");
     assert.ok(ctx.device === "tv" ? k.has("pwQrK") && !k.has("pwKofi") : k.has("pwKofi") && k.has("pwCafecito"), "apoyo: botones en el celular, QR en la TV");
     for (const gone of ["sectionChips", "bottomNav", "searchButton", "searchButton2", "searchHolder", "tvTabs", "tvSearch"]) assert.ok(!k.has(gone), `${gone} no debe aparecer (${JSON.stringify(ctx)})`);
   }
