@@ -136,3 +136,25 @@ test("sin sesión la pantalla muestra solo Verificar: ni chips, ni buscar, ni ba
   const k = keysOf(await plugin.screen({ caps: ["immersive"], insets: { top: 37, bottom: 24 }, state: { tab: "explorar", needsAuth: false, data: null } }));
   assert.ok(k.has("bottomNav") && k.has("searchHolder") && k.has("sectionChips"), "con sesión vuelve todo");
 });
+
+test("el botón «Activar Full FHD» sale sin bx_humano y abre la ventana que guarda las dos cookies", async () => {
+  const keysOf = (n, out = new Set()) => { if (Array.isArray(n)) n.forEach((x) => keysOf(x, out)); else if (n && typeof n === "object") { if (n.key) out.add(n.key); Object.values(n).forEach((v) => v && typeof v === "object" && keysOf(v, out)); } return out; };
+  try {
+    let opts;
+    globalThis.kino = { ...fakeKino(), visualBrowser: { available: true, open: async (o) => { opts = o; return { status: "done", stored: true }; } } };
+    const open = await plugin.screenEvent({ name: "open", state: {} });
+    const k = keysOf(await plugin.screen({ caps: [], state: open.state }));
+    assert.ok(k.has("fullFhdB"), "sin bx_humano se ofrece activar");
+    await plugin.screenEvent({ name: "fullfhd", state: open.state });
+    assert.deepEqual(opts.doneWhen, { cookies: ["bx_humano"] });
+    assert.deepEqual(opts.collect.cookies, ["bx_web", "bx_humano"]);
+    assert.equal(opts.collect.storeAs.thenEvent, "fullfhdListo");
+    assert.equal(opts.hide, undefined, "la web completa: la persona tiene que abrir un título");
+
+    const humano = "bx_humano=h." + (Math.floor(Date.now() / 1000) + 3600).toString(36) + ".x";
+    const base = fakeKino();
+    globalThis.kino = { ...base, config: { get: (key) => (key === "cookieHeader" ? "bx_web=test; " + humano : undefined) } };
+    const k2 = keysOf(await plugin.screen({ caps: [], state: open.state }));
+    assert.ok(!k2.has("fullFhdB"), "con bx_humano vigente no se ofrece");
+  } finally { globalThis.kino = fakeKino(); }
+});

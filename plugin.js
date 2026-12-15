@@ -236,6 +236,67 @@ async function sportsStandings(league) {
 // arranca al instante). MP4 "direct" = embedUrl firmado por token (arranca lento, ~10s). Ambos streams van
 // FIRMADOS por token en la URL -> NO llevan cookie (verificado 206 con y sin cookie): ExoPlayer los reproduce
 // directo. La cookie+referer solo hace falta para la llamada a la API (vod/sources, unlimplay).
+// ---- Full FHD (bfhd/play) ----
+// La fuente de la web para TODO el catálogo de bfhd (incluido lo que no está en vod/sources). bfhd/play pide una
+// segunda cookie, bx_humano (reto invisible "bfhd_play" que la web lanza al dar play; dura ~4 h). El video que
+// devuelve (/api/bfhd/a/<token>, MP4 firmado) solo pide un UA de navegador; los subtítulos (/api/bfhd/sub, VTT) bx_web.
+// El valor de las cookies bx_* lleva su vencimiento: "<id>.<exp en segundos, base 36>.<firma>".
+function cookieValue(name) {
+  const m = new RegExp("(?:^|;\\s*)" + name + "=([^;]+)").exec(cookieHeader());
+  return m ? m[1].trim() : "";
+}
+function cookieAlive(name) {
+  const v = cookieValue(name);
+  if (!v) return false;
+  const exp = /^[^.]+\.([0-9a-z]+)\./.exec(v);
+  return !exp || parseInt(exp[1], 36) * 1000 > Date.now() + 60000; // sin marca legible: se intenta igual
+}
+const hasHumano = () => cookieAlive("bx_humano");
+const QUALITY_H = { "1080p": 1080, "720p": 720, "480p": 480 };
+
+// id de bfhd/play: el contentId del título (película) o el de su temporada (serie, de bfhd/title).
+async function bfhdPlayId(d) {
+  if (d.type !== "tv") return { id: d.contentId, episode: 0 };
+  const t = await apiGet("api/bfhd/title", { id: d.contentId }, WEB_BASE);
+  const season = ((t && t.seasons) || []).find((x) => Number(x.season) === Number(d.season || 1));
+  return { id: (season && season.contentId) || d.contentId, episode: Number(d.episode || 1) };
+}
+
+// Stream de Full FHD, o null si este título no está ahí. Lanza auth_required solo si venció bx_web.
+async function resolveFullFhd(d) {
+  const { id, episode } = await bfhdPlayId(d);
+  if (!id) return null;
+  const url = withQuery(WEB_BASE + "/api/bfhd/play", { id, episode });
+  const res = await kino.fetch(url, { headers: appHeaders() });
+  if (res.status === 403) { log("full fhd: bfhd/play pidió bx_humano otra vez"); return null; }
+  const play = await readOk(res, url);
+  const qs = ((play && play.qualities) || []).filter((q) => q && q.url).sort((a, b) => Number(b.height) - Number(a.height));
+  if (!qs.length) return null;
+  const want = QUALITY_H[qualityPref()];
+  const q = (want && qs.find((x) => Number(x.height) === want)) || qs[0];
+  const subs = ((play && play.subtitles) || []).map((x) => compact({
+    url: withQuery(WEB_BASE + "/api/bfhd/sub", { id: play.id || id, episode: String(x.ep ?? play.episode ?? episode), i: String(x.i) }),
+    lang: x.lang || "es", label: x.name,
+  }));
+  const exp = /\.([0-9a-z]{6})\./.exec(q.url);
+  const left = exp ? parseInt(exp[1], 36) - Math.floor(Date.now() / 1000) - 60 : 9000;
+  return compact({ url: absUrl(q.url), mime: "video/mp4", headers: streamHeaders(), subtitles: subs.length ? subs : undefined,
+    expiresInSeconds: Math.max(30, Math.min(86400, left > 0 ? left : 9000)) });
+}
+
+// tmdbId por título con la misma búsqueda que usa la web (vod/ficha-es: título, original y año); "" si no lo encuentra.
+async function fichaTmdb(d) {
+  try {
+    const r = await apiGet("api/vod/ficha-es", compact({ tipo: d.type === "tv" ? "tv" : "movie", respaldo: "en",
+      titulo: d.title || undefined, original: d.originalTitle || undefined, anio: /^\d{4}$/.test(d.year) ? d.year : undefined }), WEB_BASE);
+    return r && r.encontrado && r.tmdbId ? String(r.tmdbId) : "";
+  } catch (e) {
+    if (isAuthError(e)) throw e;
+    log("ficha-es falló", e && e.message);
+    return "";
+  }
+}
+
 // ~80% de los títulos de bfhd no traen tmdbId: Kino lo busca en TMDB por título y año (kino.meta, con SU llave; nunca
 // adivina: null si no hay coincidencia exacta). Con él, vod/sources reproduce con solo bx_web (bfhd/play pediría bx_humano).
 async function lookupTmdb(d) {
@@ -262,10 +323,20 @@ function pickStream(list) {
 }
 function isHls(st) { return /^hls$/i.test(st.type || "") || /\.m3u8|hls-proxy/i.test(st.url || ""); }
 
+// Sin fuente: si el título es de bfhd y falta bx_humano, lo más probable es que solo esté en Full FHD.
+function noSource(d) {
+  if (d.contentId && !hasHumano()) return kino.error("unavailable", "sin fuente reproducible (falta bx_humano)", { userMessage: "Este título está en Full FHD: toca «Activar Full FHD» en la pantalla de MovieBox." });
+  return kino.error("unavailable", "sin fuente reproducible", { userMessage: "No encontramos una fuente para este título ahora." });
+}
+
 async function resolveVod(ref) {
   const d = decodeRef(ref);
-  if (!d.tmdbId) d.tmdbId = await lookupTmdb(d);
-  if (!d.tmdbId) throw kino.error("unavailable", "no se puede resolver sin tmdbId", { userMessage: "Este título todavía no se puede reproducir en MovieBox." });
+  if (d.contentId && hasHumano()) {
+    try { const s = await resolveFullFhd(d); if (s) return s; }
+    catch (e) { if (isAuthError(e)) throw e; log("full fhd falló, uso las otras fuentes", e && e.message); }
+  }
+  if (!d.tmdbId) d.tmdbId = (await fichaTmdb(d)) || (await lookupTmdb(d));
+  if (!d.tmdbId) throw noSource(d);
   const body = {
     tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle,
     type: d.type === "tv" ? "tv" : "movie", year: d.year, quality: qualityPref(),
@@ -288,7 +359,7 @@ async function resolveVod(ref) {
       log("fuente falló", src.id || src.name || "", e && e.message);
     }
   }
-  if (!direct) throw kino.error("unavailable", "sin fuente reproducible", { userMessage: "No encontramos una fuente para este título ahora." });
+  if (!direct) throw noSource(d);
   return compact({
     url: absUrl(direct.embedUrl),
     mime: "video/mp4",
@@ -532,6 +603,12 @@ const verifyPrompt = (key) => ({ type: "Column", key, gap: 12, crossAxisAlignmen
   { type: "errorState", key: key + "S", icon: "lock", ...tw("Verifica que eres humano", "Verify you're human", "title"), ...tw("MovieBox necesita que pases una verificación rápida para cargar el contenido.", "MovieBox needs a quick human check to load content.") },
   { type: "ElevatedButton", key: key + "B", icon: "lock", ...tw("Verificar", "Verify", "labelText"), onPressed: { event: "verificar" } },
 ] });
+// Sin bx_humano, buena parte del catálogo no reproduce: un botón para activar Full FHD (dura ~4 h).
+const fullFhdBanner = () => ({ type: "Row", key: "fullFhd", gap: 12, crossAxisAlignment: "center", padding: 12, radius: "medium", background: "surfaceVariant", children: [
+  { type: "Icon", key: "fullFhdI", name: "bolt", color: "primary" },
+  { type: "Text", key: "fullFhdT", flex: 1, style: "body", maxLines: 3, ...tw("Activa Full FHD para ver todo el catálogo (dura unas 4 horas).", "Turn on Full FHD to watch the whole catalogue (lasts about 4 hours).") },
+  { type: "ElevatedButton", key: "fullFhdB", ...tw("Activar Full FHD", "Turn on Full FHD", "labelText"), onPressed: { event: "fullfhd" } },
+] });
 const emptyTile = (key, icon, es, en, tEs, tEn) => ({ type: "emptyState", key, icon, ...tw(es, en, "title"), ...tw(tEs, tEn) });
 
 const rail = (r) => ({ type: "titleRail", size: { compact: "small", medium: "medium", expanded: "medium" }, key: "rail-" + safeKey(r.id), title: r.title, titleEn: r.title, items: r.items.map(scard) });
@@ -654,7 +731,7 @@ function pageNodes(state, tab, L) {
   if (sec.kind === "sports") return [gapTop, rows([...chips, ...sportsNodes(data)]), end];
   const out = [];
   if (data.hero && data.hero.length) out.push(...heroNode(data.hero, state, L)); else out.push(gapTop);
-  const body = [...chips];
+  const body = [...(hasHumano() ? [] : [fullFhdBanner()]), ...chips];
   if (data.top && data.top.length === 10) body.push(top10Node(data.top));
   body.push(...(data.rails || []).map(rail));
   if (!body.length) body.push(emptyTile("emptyTab", "info", "Nada por aquí", "Nothing here", "Esta sección no tiene títulos todavía.", "This section has no titles yet."));
@@ -865,7 +942,7 @@ export async function screenEvent(ev) {
           title: "Verificación",
           doneWhen: { cookies: ["bx_web"] },
           // thenEvent: Kino guarda la cookie DESPUÉS de esta llamada (reinicia el runtime) y luego envía "verificado".
-          collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header", thenEvent: "verificado" } },
+          collect: { cookies: ["bx_web", "bx_humano"], storeAs: { setting: "cookieHeader", format: "header", thenEvent: "verificado" } },
           userAgent: "browser",
           hide: VERIFY_HIDE,
           timeoutMs: 300000,
@@ -874,6 +951,29 @@ export async function screenEvent(ev) {
         if (r.status === "timeout") return { toast: { text: "Se agotó el tiempo. Intenta de nuevo.", textEn: "Timed out. Try again." } };
         return { toast: { text: "No se completó la verificación.", textEn: "Verification not completed." } };
       } catch (err) { log("verificar falló", err.message); return { toast: { text: "No se pudo verificar.", textEn: "Couldn't verify." } }; }
+    }
+    case "fullfhd": {
+      if (!kino.visualBrowser || !kino.visualBrowser.available)
+        return { toast: { text: "Este aparato no puede abrir la ventana.", textEn: "This device can't open the window." } };
+      try {
+        // Ventana nueva (sin cookies): pasa sola la verificación de entrada y, al dar ▶ a cualquier título, el reto
+        // invisible de Full FHD deja bx_humano. Se cierra en cuanto aparece; Kino guarda las dos cookies.
+        const r = await kino.visualBrowser.open({
+          url: WEB_BASE + "/",
+          title: "Abre cualquier título y dale ▶",
+          doneWhen: { cookies: ["bx_humano"] },
+          collect: { cookies: ["bx_web", "bx_humano"], storeAs: { setting: "cookieHeader", format: "header", thenEvent: "fullfhdListo" } },
+          userAgent: "browser",
+          timeoutMs: 300000,
+        });
+        if (r.status === "done" && r.stored) return { toast: { text: "Activando Full FHD…", textEn: "Turning on Full FHD…" } };
+        if (r.status === "timeout") return { toast: { text: "Se agotó el tiempo. Intenta de nuevo.", textEn: "Timed out. Try again." } };
+        return { toast: { text: "No se activó Full FHD.", textEn: "Full FHD wasn't turned on." } };
+      } catch (err) { log("fullfhd falló", err.message); return { toast: { text: "No se pudo activar Full FHD.", textEn: "Couldn't turn on Full FHD." } }; }
+    }
+    case "fullfhdListo": {
+      const p = await tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
+      return { ...p, toast: { text: "Full FHD activo por unas 4 horas.", textEn: "Full FHD on for about 4 hours." } };
     }
     case "verificado": // Kino ya guardó bx_web: recarga la pestaña con la sesión nueva.
       return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);

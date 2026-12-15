@@ -138,13 +138,13 @@ test("resolve busca el tmdbId con kino.meta cuando el título de bfhd no lo trae
   assert.ok(asked.some((a) => a.includes('"tmdbId":"550"')));
 });
 
-test("sin coincidencia en TMDB el error lleva un mensaje para la persona", async () => {
+test("sin fuente y sin bx_humano, un título de bfhd pide activar Full FHD", async () => {
   const k = fakeKino(async () => new Response("{}", { status: 404 }), { cookieHeader: "bx_web=x" });
   k.meta = async () => null; k.meta.byTitle = true;
   k.error = (code, msg, extra) => Object.assign(new Error(msg || code), { kinoCode: code, userMessage: extra && extra.userMessage });
   globalThis.kino = k;
   const { resolve } = await import("../plugin.js");
-  await assert.rejects(resolve("vod:tv::2023:" + encodeURIComponent("Nada") + "::0:ABC:"), (e) => e.kinoCode === "unavailable" && /todavía no se puede reproducir/.test(e.userMessage));
+  await assert.rejects(resolve("vod:tv::2023:" + encodeURIComponent("Nada") + "::0:ABC:"), (e) => e.kinoCode === "unavailable" && /Activar Full FHD/.test(e.userMessage));
 });
 
 test("resolve de un episodio usa serverseries/apibettixtv (las series no traen unlimplay ni direct)", async () => {
@@ -191,4 +191,54 @@ test("Verificar abre la ventana mostrando solo el reto (hide de la marca y los t
   await P.action("verificar");
   assert.deepEqual(opts.hide, [".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"]);
   assert.ok(!opts.hide.some((s) => /desafio|estado|turnstile/i.test(s)), "nunca oculta el reto");
+});
+
+// bx_humano que vence dentro de 4 h (el valor lleva "<id>.<exp en s, base 36>.<firma>").
+const humanoVivo = () => "bx_humano=h." + (Math.floor(Date.now() / 1000) + 4 * 3600).toString(36) + ".x";
+
+test("con bx_humano, una serie de bfhd reproduce Full FHD: contentId de su temporada, calidad del ajuste, subtítulos", async () => {
+  const asked = [];
+  const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
+  const exp = (Math.floor(Date.now() / 1000) + 3 * 3600).toString(36);
+  globalThis.kino = fakeKino(async (url) => {
+    const u = new URL(url); asked.push(u.pathname + u.search);
+    if (u.pathname === "/api/bfhd/title") return json({ seasons: [{ season: 1, contentId: "S1" }, { season: 2, contentId: "S2" }] });
+    if (u.pathname === "/api/bfhd/play") return json({ id: "S2", episode: 3, qualities: [
+      { label: "1080p", height: "1080", url: `/api/bfhd/a/AAA.${exp}.n.x` }, { label: "720p", height: "720", url: `/api/bfhd/a/BBB.${exp}.n.y` },
+    ], subtitles: [{ i: 0, ep: 3, lang: "es", name: "Español" }] });
+    return json({}, 404);
+  }, { cookieHeader: "bx_web=w; " + humanoVivo(), quality: "720p" });
+  const { resolve } = await import("../plugin.js");
+  const s = await resolve("vod:tv::2024:" + encodeURIComponent("Ciudad de Dios") + "::0:SERIE:" + ":2:3");
+  assert.ok(asked.includes("/api/bfhd/play?id=S2&episode=3"), asked.join(" "));
+  assert.equal(s.url, `https://cinebetix.com/api/bfhd/a/BBB.${exp}.n.y`);
+  assert.equal(s.mime, "video/mp4");
+  assert.match(s.headers["User-Agent"], /Mozilla/);
+  assert.equal(s.subtitles[0].url, "https://cinebetix.com/api/bfhd/sub?id=S2&episode=3&i=0");
+  assert.ok(s.expiresInSeconds > 3 * 3600 - 120 && s.expiresInSeconds <= 3 * 3600);
+});
+
+test("sin bx_humano no toca Full FHD; el tmdbId sale de ficha-es y reproduce por vod/sources", async () => {
+  const asked = [];
+  const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
+  globalThis.kino = fakeKino(async (url, opts) => {
+    const u = new URL(url); asked.push(u.pathname);
+    if (u.pathname === "/api/vod/ficha-es") { assert.equal(u.searchParams.get("titulo"), "Matrix"); return json({ encontrado: true, tmdbId: "603" }); }
+    if (u.pathname === "/api/vod/sources") { assert.equal(JSON.parse(opts.body).tmdbId, "603"); return json({ data: [{ id: "apibettixtv", embedUrl: "/api/vod/apibettixtv/movie/603" }] }); }
+    if (u.pathname.startsWith("/api/vod/apibettixtv/")) return json({ streams: [{ url: "/api/vod/hls-proxy?url=m", type: "hls" }] });
+    return json({}, 404);
+  }, { cookieHeader: "bx_web=w" });
+  const { resolve } = await import("../plugin.js");
+  const s = await resolve("vod:movie::1999:Matrix::0:PELI:");
+  assert.equal(s.mime, "application/vnd.apple.mpegurl");
+  assert.ok(!asked.some((p) => p.startsWith("/api/bfhd/play")), "sin bx_humano no pide bfhd/play");
+});
+
+test("un bx_humano vencido cuenta como ausente (no gasta la llamada a bfhd/play)", async () => {
+  const asked = [];
+  globalThis.kino = fakeKino(async (url) => { asked.push(new URL(url).pathname); return new Response("{}", { status: 404 }); },
+    { cookieHeader: "bx_web=w; bx_humano=h." + (Math.floor(Date.now() / 1000) - 10).toString(36) + ".x" });
+  const { resolve } = await import("../plugin.js");
+  await assert.rejects(resolve("vod:movie::1999:X::0:PELI:"), (e) => /Activar Full FHD/.test(e.userMessage || "") || e.kinoCode === "unavailable");
+  assert.ok(!asked.includes("/api/bfhd/play"));
 });
