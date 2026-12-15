@@ -124,3 +124,15 @@ test("Kino 0.9.100+: los pósters de cinebetix en la pantalla van como handle im
     assert.ok(viejo.every((u) => typeof u === "string"), "un Kino viejo nunca recibe un handle (descartaría el nodo)");
   } finally { globalThis.kino = fakeKino(); }
 });
+
+test("sin sesión la pantalla muestra solo Verificar: ni chips, ni buscar, ni barra inferior, ni pestañas en TV", async () => {
+  const keysOf = (n, out = new Set()) => { if (Array.isArray(n)) n.forEach((x) => keysOf(x, out)); else if (n && typeof n === "object") { if (n.key) out.add(n.key); if (n.type) out.add("type:" + n.type); Object.values(n).forEach((v) => v && typeof v === "object" && keysOf(v, out)); } return out; };
+  const state = { tab: "explorar", needsAuth: true, data: null };
+  for (const ctx of [{ caps: ["immersive"], insets: { top: 37, bottom: 24 } }, { caps: [] }, { device: "tv" }]) {
+    const k = keysOf(await plugin.screen({ ...ctx, state }));
+    assert.ok(k.has("tabVerify"), "el panel Verificar está");
+    for (const gone of ["sectionChips", "bottomNav", "searchButton", "searchButton2", "searchHolder", "tvTabs", "tvSearch"]) assert.ok(!k.has(gone), `${gone} no debe aparecer (${JSON.stringify(ctx)})`);
+  }
+  const k = keysOf(await plugin.screen({ caps: ["immersive"], insets: { top: 37, bottom: 24 }, state: { tab: "explorar", needsAuth: false, data: null } }));
+  assert.ok(k.has("bottomNav") && k.has("searchHolder") && k.has("sectionChips"), "con sesión vuelve todo");
+});

@@ -646,7 +646,7 @@ function pageNodes(state, tab, L) {
   const sec = sectionOf(tab);
   // Chips arriba = las secciones que NO van en la barra inferior (Inicio, Animación, En vivo, Deportes). En TV las da la TabBar.
   const chips = L.tv ? [] : [{ type: "Chips", key: "sectionChips", value: tab, onChanged: { ui: LOADING, event: "tab" }, options: SECTIONS.filter((s) => !s.bar).map((s) => ({ value: s.id, ...tw(s.es, s.en, "label") })) }];
-  if (state.needsAuth) return [gapTop, rows([verifyPrompt("tabVerify"), ...chips]), end]; // el botón arriba: en horizontal no queda bajo la barra
+  if (state.needsAuth) return [gapTop, rows([verifyPrompt("tabVerify")]), end]; // sin sesión: solo el panel (ni chips, ni buscar, ni barra inferior)
   if (state.error) return [gapTop, rows([...chips, failure("tabError", "retry")]), end];
   const data = state.data && state.data.tab === tab ? state.data : null;
   if (!data) return [heroSkeleton("heroSkeleton"), rows([...chips, railSkeleton(1), railSkeleton(2)]), end];
@@ -685,17 +685,20 @@ function mainView(c) {
   const search = { ui: searchOpenOps(L), event: "searchOpened" };
   // Barra superior flotante (immersive): logo a la izquierda, buscar a la derecha. Las pills de
   // categorías NO van aquí (sobre el hero) sino dentro del contenido, encima del Top 10 (pageNodes).
+  const locked = !!state.needsAuth; // sin sesión nada navega ni busca: solo el panel Verificar
   const searchBtn = { type: "Stack", key: "searchHolder", w: PILL_H, h: PILL_H, radius: "full", background: "surface", children: [iconButton("searchButton", "search", "Buscar", "Search", search)] };
   // right: +56 deja libre la X (Cerrar) que Kino dibuja arriba a la derecha, para que no se superponga con Buscar.
   const topBar = { type: "Row", key: "topBar", gap: 8, crossAxisAlignment: "center", positioned: { top: topPad, left: L.left + 12, right: L.right + 56 }, children: [
     { type: "Image", key: "brandTop", url: MOVIEBOX_LOGO, h: 24, w: 120, fit: "contain", alt: "MovieBox" },
     { type: "Spacer", key: "topSpacer", flex: 1 },
-    searchBtn,
+    ...(locked ? [] : [searchBtn]),
   ] };
   const tvNav = { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", positioned: { top: 8, left: 48, right: 48 }, children: [
     { type: "Image", key: "tvName", url: MOVIEBOX_LOGO, h: 32, w: 160, fit: "contain", alt: "MovieBox" },
-    { type: "TabBar", key: "tvTabs", flex: 1, divider: false, value: tab, onChanged: { ui: LOADING, event: "tab" }, tabs: SECTIONS.map((s) => ({ value: s.id, ...tw(s.es, s.en, "label") })) },
-    iconButton("tvSearch", "search", "Buscar", "Search", search),
+    ...(locked ? [] : [
+      { type: "TabBar", key: "tvTabs", flex: 1, divider: false, value: tab, onChanged: { ui: LOADING, event: "tab" }, tabs: SECTIONS.map((s) => ({ value: s.id, ...tw(s.es, s.en, "label") })) },
+      iconButton("tvSearch", "search", "Buscar", "Search", search),
+    ]),
   ] };
   const searchBar = { type: "Row", key: "searchBar", hidden: true, gap: 4, crossAxisAlignment: "center", h: PILL_H, radius: "full", background: "surface", padding: { top: 0, bottom: 0, start: 4, end: 8 }, positioned: { top: L.tv ? 8 : topPad, left: L.tv ? 48 : L.left + 12, right: L.tv ? 48 : L.right + 64 }, children: [
     iconButton("closeSearch", "arrow_back", "Cerrar búsqueda", "Close search", close),
@@ -713,8 +716,8 @@ function mainView(c) {
     { type: "Text", key: "navt-" + s.id, style: "label", maxLines: 1, textAlign: "center", color: col, ...tw(s.nav || s.es, s.navEn || s.en) },
   ] }; };
   const bottomNav = { type: "Row", key: "bottomNav", background: "surface", crossAxisAlignment: "center", padding: { top: 8, bottom: sp(8 + L.bottom), start: sp(4 + L.left), end: sp(4 + L.right) }, positioned: { left: 0, right: 0, bottom: 0 }, children: SECTIONS.filter((s) => s.bar).map(navItem) };
-  const floating = L.tv ? [tvNav] : L.immersive ? [topBar, bottomNav] : [bottomNav];
-  const appBar = { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("close", "close", "Cerrar", "Close", { go: { close: true } }), title: { type: "Image", key: "brand", url: MOVIEBOX_LOGO, h: 24, w: 120, fit: "contain", alt: "MovieBox" }, actions: [iconButton("searchButton2", "search", "Buscar", "Search", search), iconButton("settingsButton", "settings", "Ajustes", "Settings", "openSettings")] };
+  const floating = L.tv ? [tvNav] : [...(L.immersive ? [topBar] : []), ...(locked ? [] : [bottomNav])];
+  const appBar = { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("close", "close", "Cerrar", "Close", { go: { close: true } }), title: { type: "Image", key: "brand", url: MOVIEBOX_LOGO, h: 24, w: 120, fit: "contain", alt: "MovieBox" }, actions: [...(locked ? [] : [iconButton("searchButton2", "search", "Buscar", "Search", search)]), iconButton("settingsButton", "settings", "Ajustes", "Settings", "openSettings")] };
   return { type: "Scaffold", ...(L.immersive ? { immersive: true } : {}), ...(state.searching ? { onBack: close } : {}), ...(L.immersive || L.tv ? {} : { appBar }), body: { type: "Stack", key: "cine", children: [page, loading, found, ...floating, searchBar] } };
 }
 
