@@ -1051,7 +1051,12 @@ export async function details(ref) {
   if (!r.startsWith("vod:") || !cookieHeader()) return null;
   const d = decodeRef(r);
   if (!d.contentId) return d.poster ? { poster: imgRef(d.poster) } : null;
-  try { return titleArt(await apiGet("api/bfhd/title", { id: d.contentId }, WEB_BASE)); }
+  try {
+    const t = await apiGet("api/bfhd/title", { id: d.contentId }, WEB_BASE);
+    const out = titleArt(t);
+    log("details", d.contentId.slice(0, 8), "bfhd/title:", Object.keys(t || {}).join(","), "→", Object.keys(out).join(","));
+    return out;
+  }
   catch (e) { log("details falló", e && e.message); return d.poster ? { poster: imgRef(d.poster) } : null; }
 }
 
