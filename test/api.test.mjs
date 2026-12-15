@@ -115,3 +115,34 @@ test("image() baja el póster con cookie+Referer, limita el ancho y rechaza hand
   assert.equal(seen.opts.headers.Referer, "https://cinebetix.com/");
   await assert.rejects(image({ handle: "https://evil.example/x.png" }), /handle de imagen/);
 });
+
+test("resolve busca el tmdbId con kino.meta cuando el título de bfhd no lo trae", async () => {
+  const asked = [];
+  const k = fakeKino(async (url, opts) => {
+    asked.push(String(url) + (opts && opts.body ? " BODY:" + opts.body : ""));
+    const u = new URL(url);
+    if (u.pathname === "/api/vod/sources") return new Response(JSON.stringify({ success: true, data: [{ isDirect: true, embedUrl: "/api/vod/direct/movie/550?exp=9999999999&token=x", subtitles: [] }] }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response("{}", { status: 404 });
+  }, { cookieHeader: "bx_web=x" });
+  const metaCalls = [];
+  k.meta = async (q) => { metaCalls.push(q); return q.title === "Original" ? { ids: { tmdb: 550 } } : null; };
+  k.meta.byTitle = true;
+  globalThis.kino = k;
+  const { resolve } = await import("../plugin.js");
+  const ref = "vod:movie::2024:" + encodeURIComponent("Título ES") + ":" + encodeURIComponent("Original") + ":0:ABC:";
+  const s = await resolve(ref);
+  assert.ok(s.url.includes("/api/vod/direct/movie/550"));
+  assert.deepEqual(metaCalls.map((q) => q.title), ["Título ES", "Original"]);
+  assert.equal(metaCalls[0].year, 2024);
+  assert.equal(metaCalls[0].type, "movie");
+  assert.ok(asked.some((a) => a.includes('"tmdbId":"550"')));
+});
+
+test("sin coincidencia en TMDB el error lleva un mensaje para la persona", async () => {
+  const k = fakeKino(async () => new Response("{}", { status: 404 }), { cookieHeader: "bx_web=x" });
+  k.meta = async () => null; k.meta.byTitle = true;
+  k.error = (code, msg, extra) => Object.assign(new Error(msg || code), { kinoCode: code, userMessage: extra && extra.userMessage });
+  globalThis.kino = k;
+  const { resolve } = await import("../plugin.js");
+  await assert.rejects(resolve("vod:tv::2023:" + encodeURIComponent("Nada") + "::0:ABC:"), (e) => e.kinoCode === "unavailable" && /todavía no se puede reproducir/.test(e.userMessage));
+});

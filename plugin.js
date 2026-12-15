@@ -233,9 +233,27 @@ async function sportsStandings(league) {
 // arranca al instante). MP4 "direct" = embedUrl firmado por token (arranca lento, ~10s). Ambos streams van
 // FIRMADOS por token en la URL -> NO llevan cookie (verificado 206 con y sin cookie): ExoPlayer los reproduce
 // directo. La cookie+referer solo hace falta para la llamada a la API (vod/sources, unlimplay).
+// ~80% de los títulos de bfhd no traen tmdbId: Kino lo busca en TMDB por título y año (kino.meta, con SU llave; nunca
+// adivina: null si no hay coincidencia exacta). Con él, vod/sources reproduce con solo bx_web (bfhd/play pediría bx_humano).
+async function lookupTmdb(d) {
+  if (typeof kino.meta !== "function" || kino.meta.byTitle !== true) return "";
+  const type = d.type === "tv" ? "series" : "movie";
+  const year = /^\d{4}$/.test(d.year) ? Number(d.year) : undefined;
+  for (const title of [d.title, d.originalTitle]) {
+    if (!title) continue;
+    try {
+      const m = await kino.meta(compact({ type, title: title.slice(0, 200), year }));
+      const id = m && m.ids && m.ids.tmdb;
+      if (id) return String(id);
+    } catch (e) { log("tmdb por título falló", title, e && e.message); }
+  }
+  return "";
+}
+
 async function resolveVod(ref) {
   const d = decodeRef(ref);
-  if (!d.tmdbId) throw kino.error("unavailable", "no se puede resolver sin tmdbId");
+  if (!d.tmdbId) d.tmdbId = await lookupTmdb(d);
+  if (!d.tmdbId) throw kino.error("unavailable", "no se puede resolver sin tmdbId", { userMessage: "Este título todavía no se puede reproducir en MovieBox." });
   const body = {
     tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle,
     type: d.type === "tv" ? "tv" : "movie", year: d.year, quality: qualityPref(),
@@ -486,7 +504,7 @@ function isAuthError(e) { return !!(e && (e.kinoCode === "auth_required" || e.co
 // Panel que invita a pasar la verificación humana (en vez del error genérico), con un botón que abre visualBrowser.
 const verifyPrompt = (key) => ({ type: "Column", key, gap: 12, crossAxisAlignment: "center", padding: 16, children: [
   { type: "errorState", key: key + "S", icon: "lock", ...tw("Verifica que eres humano", "Verify you're human", "title"), ...tw("MovieBox necesita que pases una verificación rápida para cargar el contenido.", "MovieBox needs a quick human check to load content.") },
-  { type: "ElevatedButton", key: key + "B", icon: "lock_open", ...tw("Verificar", "Verify", "labelText"), onPressed: { event: "verificar" } },
+  { type: "ElevatedButton", key: key + "B", icon: "lock", ...tw("Verificar", "Verify", "labelText"), onPressed: { event: "verificar" } },
 ] });
 const emptyTile = (key, icon, es, en, tEs, tEn) => ({ type: "emptyState", key, icon, ...tw(es, en, "title"), ...tw(tEs, tEn) });
 
@@ -602,7 +620,7 @@ function pageNodes(state, tab, L) {
   const sec = sectionOf(tab);
   // Chips arriba = las secciones que NO van en la barra inferior (Inicio, Animación, En vivo, Deportes). En TV las da la TabBar.
   const chips = L.tv ? [] : [{ type: "Chips", key: "sectionChips", value: tab, onChanged: { ui: LOADING, event: "tab" }, options: SECTIONS.filter((s) => !s.bar).map((s) => ({ value: s.id, ...tw(s.es, s.en, "label") })) }];
-  if (state.needsAuth) return [gapTop, rows([...chips, verifyPrompt("tabVerify")]), end];
+  if (state.needsAuth) return [gapTop, rows([verifyPrompt("tabVerify"), ...chips]), end]; // el botón arriba: en horizontal no queda bajo la barra
   if (state.error) return [gapTop, rows([...chips, failure("tabError", "retry")]), end];
   const data = state.data && state.data.tab === tab ? state.data : null;
   if (!data) return [heroSkeleton("heroSkeleton"), rows([...chips, railSkeleton(1), railSkeleton(2)]), end];
