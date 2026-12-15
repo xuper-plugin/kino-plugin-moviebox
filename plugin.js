@@ -313,6 +313,7 @@ const PAD = { compact: 12, expanded: 24 };
 const GRID = { compact: 3, medium: 4, expanded: 6 };
 const HERO_H = { compact: 480, expanded: 400 };
 const PILL_H = 48;
+const NAV_H = 64; // barra de navegación inferior
 const FILL = { top: 0, left: 0, right: 0, bottom: 0 };
 const iconButton = (key, icon, es, en, onPressed) => ({ type: "IconButton", key, icon, ...tw(es, en, "labelText"), onPressed });
 const heading = (key, es, en) => ({ type: "Text", key, style: "h5", bold: true, ...tw(es, en) });
@@ -324,10 +325,10 @@ const SECTIONS = [
   { id: "peliculas", es: "Películas", en: "Movies", icon: "movie", seccion: "peliculas" },
   { id: "series", es: "Series", en: "Series", icon: "tv", seccion: "series" },
   { id: "anime", es: "Anime", en: "Anime", icon: "star", seccion: "anime" },
-  { id: "animacion", es: "Animación", en: "Animation", icon: "brush", seccion: "animacion" },
-  { id: "doramas", es: "Doramas", en: "Doramas", icon: "favorite", kind: "doramas" },
-  { id: "envivo", es: "TV en vivo", en: "Live TV", icon: "live_tv", kind: "live" },
-  { id: "deportes", es: "Deportes", en: "Sports", icon: "sports_soccer", kind: "sports" },
+  { id: "animacion", es: "Animación", en: "Animation", icon: "magic", seccion: "animacion" },
+  { id: "doramas", es: "Doramas", en: "Doramas", icon: "heart", kind: "doramas" },
+  { id: "envivo", es: "TV en vivo", en: "Live TV", nav: "En vivo", navEn: "Live", icon: "bolt", kind: "live" },
+  { id: "deportes", es: "Deportes", en: "Sports", icon: "sports", kind: "sports" },
 ];
 const sectionOf = (id) => SECTIONS.find((s) => s.id === id) || SECTIONS[0];
 
@@ -547,18 +548,17 @@ function pageNodes(state, tab, L) {
   const side = { top: 0, bottom: 0, start: sp(16 + L.left), end: sp(16 + L.right) };
   const gapTop = { type: "Spacer", key: "heroGap", h: snap(L.immersive ? L.top + 64 : 8) };
   const rows = (children) => ({ type: "Column", key: "homeRows", gap: 24, padding: side, crossAxisAlignment: "stretch", children });
-  const end = { type: "Spacer", key: "homeEnd", h: snap(L.bottom + 16) };
+  // Deja aire abajo para la barra de navegación inferior (NAV_H) + insets.
+  const end = { type: "Spacer", key: "homeEnd", h: snap(L.bottom + (L.tv ? 16 : NAV_H + 16)) };
   const sec = sectionOf(tab);
-  // Pills de categorías dentro del contenido (encima de todo lo de la sección); en TV las da la TabBar.
-  const chips = L.tv ? [] : [{ type: "Chips", key: "sectionChips", value: tab, onChanged: { ui: LOADING, event: "tab" }, options: SECTIONS.map((s) => ({ value: s.id, ...tw(s.es, s.en, "label") })) }];
-  if (state.error) return [gapTop, rows([...chips, failure("tabError", "retry")]), end];
+  if (state.error) return [gapTop, rows([failure("tabError", "retry")]), end];
   const data = state.data && state.data.tab === tab ? state.data : null;
-  if (!data) return [heroSkeleton("heroSkeleton"), rows([...chips, railSkeleton(1), railSkeleton(2)]), end];
-  if (sec.kind === "live") return [gapTop, rows([...chips, ...(data.groups && data.groups.length ? liveGrid(data.groups) : [emptyTile("noLive", "live_tv", "Sin canales", "No channels", "No hay canales disponibles ahora.", "No channels available now.")])]), end];
-  if (sec.kind === "sports") return [gapTop, rows([...chips, ...sportsNodes(data)]), end];
+  if (!data) return [heroSkeleton("heroSkeleton"), rows([railSkeleton(1), railSkeleton(2)]), end];
+  if (sec.kind === "live") return [gapTop, rows(data.groups && data.groups.length ? liveGrid(data.groups) : [emptyTile("noLive", "live_tv", "Sin canales", "No channels", "No hay canales disponibles ahora.", "No channels available now.")]), end];
+  if (sec.kind === "sports") return [gapTop, rows(sportsNodes(data)), end];
   const out = [];
   if (data.hero && data.hero.length) out.push(...heroNode(data.hero, state, L)); else out.push(gapTop);
-  const body = [...chips];
+  const body = [];
   if (data.top && data.top.length === 10) body.push(top10Node(data.top));
   body.push(...(data.rails || []).map(rail));
   if (!body.length) body.push(emptyTile("emptyTab", "info", "Nada por aquí", "Nothing here", "Esta sección no tiene títulos todavía.", "This section has no titles yet."));
@@ -566,8 +566,8 @@ function pageNodes(state, tab, L) {
 }
 
 // ---- Búsqueda ----
-const searchOpenOps = (L) => [...(L.tv ? [{ hide: "tvNav" }] : L.immersive ? [{ hide: "topBar" }] : []), { show: "searchBar" }, { show: "found" }, { focus: "q" }];
-const searchCloseOps = (L) => [{ hide: "searchBar" }, { hide: "found" }, { clear: "q" }, ...(L.tv ? [{ show: "tvNav" }] : L.immersive ? [{ show: "topBar" }] : [])];
+const searchOpenOps = (L) => [...(L.tv ? [{ hide: "tvNav" }] : [{ hide: "bottomNav" }, ...(L.immersive ? [{ hide: "topBar" }] : [])]), { show: "searchBar" }, { show: "found" }, { focus: "q" }];
+const searchCloseOps = (L) => [{ hide: "searchBar" }, { hide: "found" }, { clear: "q" }, ...(L.tv ? [{ show: "tvNav" }] : [{ show: "bottomNav" }, ...(L.immersive ? [{ show: "topBar" }] : [])])];
 const SEARCHING = { ui: [{ show: "searchLoading" }, { hide: "foundBody" }], event: "search" };
 const SEARCHED = [{ hide: "searchLoading" }, { show: "foundBody" }];
 function foundBody(state) {
@@ -611,7 +611,13 @@ function mainView(c) {
     { type: "Spacer", key: "foundTop", h: headH },
     { type: "SingleChildScrollView", key: "foundScroll", flex: 1, padding: PAD, children: [{ type: "Column", key: "searchLoading", hidden: true, children: [railSkeleton(9)] }, { type: "Column", key: "foundBody", children: [foundBody(state)] }] },
   ] };
-  const floating = L.tv ? [tvNav] : L.immersive ? [topBar] : [];
+  // Barra de navegación inferior (fija, icono + etiqueta, activo resaltado) — reemplaza los chips de arriba.
+  const navItem = (s) => { const col = s.id === tab ? "primary" : "muted"; return { type: "Column", key: "nav-" + s.id, flex: 1, gap: 4, crossAxisAlignment: "center", onTap: { ui: LOADING, event: "tab", arg: s.id }, children: [
+    { type: "Icon", key: "navi-" + s.id, name: s.icon, color: col },
+    { type: "Text", key: "navt-" + s.id, style: "label", maxLines: 1, textAlign: "center", color: col, ...tw(s.nav || s.es, s.navEn || s.en) },
+  ] }; };
+  const bottomNav = { type: "Row", key: "bottomNav", background: "surface", crossAxisAlignment: "center", padding: { top: 8, bottom: sp(8 + L.bottom), start: sp(4 + L.left), end: sp(4 + L.right) }, positioned: { left: 0, right: 0, bottom: 0 }, children: SECTIONS.map(navItem) };
+  const floating = L.tv ? [tvNav] : L.immersive ? [topBar, bottomNav] : [bottomNav];
   const appBar = { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("close", "close", "Cerrar", "Close", { go: { close: true } }), title: { type: "Image", key: "brand", url: MOVIEBOX_LOGO, h: 24, w: 120, fit: "contain", alt: "MovieBox" }, actions: [iconButton("searchButton2", "search", "Buscar", "Search", search), iconButton("settingsButton", "settings", "Ajustes", "Settings", "openSettings")] };
   return { type: "Scaffold", ...(L.immersive ? { immersive: true } : {}), ...(state.searching ? { onBack: close } : {}), ...(L.immersive || L.tv ? {} : { appBar }), body: { type: "Stack", key: "cine", children: [page, loading, found, ...floating, searchBar] } };
 }
