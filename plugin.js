@@ -841,7 +841,11 @@ function pageNodes(state, tab, L) {
   const end = { type: "Spacer", key: "homeEnd", h: snap(L.bottom + (L.tv ? 16 : NAV_H + 16)) };
   const sec = sectionOf(tab);
   // Chips arriba = las secciones que NO van en la barra inferior (Inicio, Animación, En vivo, Deportes). En TV las da la TabBar.
-  const chips = L.tv ? [] : [{ type: "Chips", key: "sectionChips", value: tab, onChanged: { ui: LOADING, event: "tab" }, options: SECTIONS.filter((s) => !s.bar).map((s) => ({ value: s.id, ...tw(s.es, s.en, "label") })) }];
+  // Una sola fila: en scroll horizontal (si no caben, se deslizan en vez de saltar a otra fila) y con el nombre corto
+  // de la barra inferior ("En vivo") cuando la sección lo tiene.
+  const chips = L.tv ? [] : [{ type: "SingleChildScrollView", key: "chipsScroll", direction: "horizontal", children: [
+    { type: "Chips", key: "sectionChips", value: tab, onChanged: { ui: LOADING, event: "tab" }, options: SECTIONS.filter((s) => !s.bar).map((s) => ({ value: s.id, ...tw(s.nav || s.es, s.navEn || s.en, "label") })) },
+  ] }];
   if (state.needsAuth) return [gapTop, rows([verifyPrompt("tabVerify")]), end]; // sin sesión: solo el panel (ni chips, ni buscar, ni barra inferior)
   if (state.error) return [gapTop, rows([...chips, failure("tabError", "retry")]), end];
   const data = state.data && state.data.tab === tab ? state.data : null;
