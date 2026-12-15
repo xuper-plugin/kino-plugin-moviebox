@@ -331,7 +331,12 @@ const sectionOf = (id) => SECTIONS.find((s) => s.id === id) || SECTIONS[0];
 
 // ---- Carga de datos por sección (solo en screenEvent) ----
 let _homeCache = null;
-async function vodHomeData() { if (!_homeCache) { const r = await apiPost("api/vod/home", {}); _homeCache = (r && r.data) || {}; } return _homeCache; }
+// vod/home: primero cinebetix.com (WEB_BASE); si falla, api-tv. Misma respuesta en ambos.
+async function vodHomeRaw() {
+  try { const r = await apiPost("api/vod/home", {}, WEB_BASE); if (r && r.data) return r; } catch (e) { log("vod/home web falló, uso api-tv", e.message); }
+  return apiPost("api/vod/home", {});
+}
+async function vodHomeData() { if (!_homeCache) { const r = await vodHomeRaw(); _homeCache = (r && r.data) || {}; } return _homeCache; }
 
 // El estado tiene tope de 64 KB: capamos ítems por fila y nº de filas (como archive, RAIL_SIZE 20).
 const RAIL_SIZE = 20, MAX_RAILS = 12, LIVE_PER_COL = 18, MAX_EVENTS = 30;
@@ -631,7 +636,7 @@ export async function search(query) {
 }
 
 export async function home() {
-  const r = await apiPost("api/vod/home", {});
+  const r = await vodHomeRaw();
   const data = (r && r.data) || {};
   const rows = [];
   const recent = await recentRow();
