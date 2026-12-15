@@ -170,3 +170,17 @@ test("«Ingresar» de la bienvenida abre la ventana de verificación", async () 
   assert.deepEqual(find(tree, "pwEnter").onPressed, { event: "verificar" });
   assert.equal(find(tree, "pwKofi").onPressed.go.url.href, "https://ko-fi.com/xuperplugins");
 });
+
+test("tras verificar, la pantalla normal (esqueleto) sale al instante y un tic carga la pestaña", async () => {
+  const v = await plugin.screenEvent({ name: "verificado", state: { tab: "explorar", needsAuth: true } });
+  assert.deepEqual({ needsAuth: v.state.needsAuth, data: v.state.data, pendingLoad: v.state.pendingLoad }, { needsAuth: false, data: null, pendingLoad: true });
+  const state = { tab: "explorar", ...v.state };
+  const root = await plugin.screen({ caps: [], state });
+  assert.deepEqual(root.every, { ms: 1000, event: "loadTab" });
+  const t = await plugin.screenEvent({ name: "loadTab", state });
+  assert.ok(t.state.data && t.state.data.tab === "explorar", "el tic carga la pestaña");
+  assert.equal(t.state.pendingLoad, null, "y el temporizador se apaga");
+  const after = await plugin.screen({ caps: [], state: { ...state, ...t.state } });
+  assert.equal(after.every, undefined);
+  assert.equal(await plugin.screenEvent({ name: "loadTab", state: { ...state, ...t.state } }), null, "un tic de más no hace nada");
+});

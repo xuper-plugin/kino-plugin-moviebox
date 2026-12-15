@@ -915,7 +915,9 @@ function mainView(c) {
   const bottomNav = { type: "Row", key: "bottomNav", background: "surface", crossAxisAlignment: "center", padding: { top: 8, bottom: sp(8 + L.bottom), start: sp(4 + L.left), end: sp(4 + L.right) }, positioned: { left: 0, right: 0, bottom: 0 }, children: SECTIONS.filter((s) => s.bar).map(navItem) };
   const floating = L.tv ? [tvNav] : [...(L.immersive ? [topBar] : []), ...(locked ? [] : [bottomNav])];
   const appBar = { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("close", "close", "Cerrar", "Close", { go: { close: true } }), title: { type: "Image", key: "brand", url: MOVIEBOX_LOGO, h: 24, w: 120, fit: "contain", alt: "MovieBox" }, actions: [...(locked ? [] : [iconButton("searchButton2", "search", "Buscar", "Search", search)]), iconButton("settingsButton", "settings", "Ajustes", "Settings", "openSettings")] };
-  return { type: "Scaffold", ...(L.immersive ? { immersive: true } : {}), ...(state.searching ? { onBack: close } : {}), ...(L.immersive || L.tv ? {} : { appBar }), body: { type: "Stack", key: "cine", children: [page, loading, found, ...floating, searchBar] } };
+  // Recién verificado: la pantalla ya se ve (esqueleto) y un tic carga la pestaña sin hacer esperar a la persona.
+  const every = state.pendingLoad && !state.data ? { every: { ms: 1000, event: "loadTab" } } : {};
+  return { type: "Scaffold", ...every, ...(L.immersive ? { immersive: true } : {}), ...(state.searching ? { onBack: close } : {}), ...(L.immersive || L.tv ? {} : { appBar }), body: { type: "Stack", key: "cine", children: [page, loading, found, ...floating, searchBar] } };
 }
 
 function safeStorage(k) { try { return (kino.storage && kino.storage.get(k)) || ""; } catch (e) { return ""; } }
@@ -1059,14 +1061,17 @@ export async function screenEvent(ev) {
       return verifyWindow("verificado");
     case "fullfhd": // bx_humano llega en la MISMA respuesta que bx_web (POST /api/humano/web, Path=/api/bfhd):
       return verifyWindow("fullfhdListo"); // Kino 0.9.100+ la lee porque la página pidió /api/bfhd/…
-    case "fullfhdListo": {
+    case "fullfhdListo": // el inicio ya estaba cargado: bx_humano solo cambia la reproducción, no hace falta recargar
       try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ } // la ventana trajo un bx_web nuevo
+      return { state: { needsAuth: false }, toast: { text: "Full FHD activo por unas 4 horas.", textEn: "Full FHD on for about 4 hours." } };
+    case "verificado": // Kino ya guardó las cookies: el inicio (esqueleto) en el acto; el temporizador de la raíz lo carga
+      try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ } // la renovada en oculto queda vieja
+      return { state: { needsAuth: false, error: false, data: null, slide: 0, pendingLoad: true } };
+    case "loadTab": { // tic del temporizador que sigue a verificado: carga la pestaña y se apaga
+      if (!state.pendingLoad) return null;
       const p = await tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
-      return { ...p, toast: { text: "Full FHD activo por unas 4 horas.", textEn: "Full FHD on for about 4 hours." } };
+      return { ...p, state: { ...p.state, pendingLoad: null } };
     }
-    case "verificado": // Kino ya guardó bx_web: recarga la pestaña con la sesión nueva (la renovada en oculto queda vieja).
-      try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ }
-      return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
     case "slide":
       return { state: { slide: Number(e.value) || 0 } };
     case "searchOpened":
