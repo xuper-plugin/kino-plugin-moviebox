@@ -22,7 +22,7 @@ function server() {
   return { fetchImpl, asked };
 }
 async function run(fn, args, config, fetchImpl) {
-  const r = await validate(root, { run: fn, args, config, fetchImpl });
+  const r = await validate(root, { run: fn, args, config: { cookieHeader: "bx_web=test", ...config }, fetchImpl });
   assert.deepEqual(r.problems, []);
   return r.output;
 }

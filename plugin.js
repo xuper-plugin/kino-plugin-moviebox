@@ -718,10 +718,19 @@ function settingsView() {
 export async function search(query) {
   const q = typeof query === "string" ? query : (query && query.q) || "";
   if (!q.trim()) return [];
-  return (await searchItems(q, 30)).map(classic);
+  return quietWithoutSession(async () => (await searchItems(q, 30)).map(classic));
 }
 
-export async function home() {
+// Sin sesión (recién instalado, o la cookie venció) el Inicio y la búsqueda global quedan vacíos en silencio: el aviso
+// «Verificar» vive en la pantalla de MovieBox; un error aquí sale como «El Inicio no cargó» antes de que la persona pueda verificar.
+async function quietWithoutSession(fn) {
+  if (!cookieHeader()) return [];
+  try { return await fn(); } catch (e) { if (isAuthError(e)) return []; throw e; }
+}
+
+export async function home() { return quietWithoutSession(homeRows); }
+
+async function homeRows() {
   const r = await vodHomeRaw();
   const data = (r && r.data) || {};
   const rows = [];

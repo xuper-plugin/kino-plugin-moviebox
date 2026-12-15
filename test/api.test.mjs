@@ -98,7 +98,7 @@ test("toItem with a null tmdbId does not write 'null' into the ref", () => {
 });
 
 test("search (fila clásica) usa handles de imageSource para los pósters de /api/bfhd/img", async () => {
-  globalThis.kino = fakeKino(async () => new Response(JSON.stringify({ items: [{ id: "AB12CD34EF56AB12CD34EF56AB12CD34", title: "X", type: "movie", isSeries: false, poster: "/api/bfhd/img?id=AB12&k=v&w=342" }] }), { status: 200, headers: { "content-type": "application/json" } }));
+  globalThis.kino = fakeKino(async () => new Response(JSON.stringify({ items: [{ id: "AB12CD34EF56AB12CD34EF56AB12CD34", title: "X", type: "movie", isSeries: false, poster: "/api/bfhd/img?id=AB12&k=v&w=342" }] }), { status: 200, headers: { "content-type": "application/json" } }), { cookieHeader: "bx_web=test" });
   const { search } = await import("../plugin.js");
   const [it] = await search("x");
   assert.deepEqual(it.poster, { source: "plugin", handle: "/api/bfhd/img?id=AB12&k=v&w=342" });
@@ -169,4 +169,17 @@ test("resolve de un episodio usa serverseries/apibettixtv (las series no traen u
   assert.equal(s.url, "https://cinebetix.com/api/vod/hls-proxy?url=b", "el stream Latino del ajuste de audio");
   assert.equal(s.mime, "application/vnd.apple.mpegurl");
   assert.ok(asked.some((a) => a.includes("/api/vod/serverseries/")) && asked.some((a) => a.includes("/api/vod/apibettixtv/")));
+});
+
+test("sin sesión, home y search devuelven vacío sin pedir nada; un 401 también queda vacío", async () => {
+  let calls = 0;
+  globalThis.kino = fakeKino(async () => { calls++; return new Response("{}", { status: 401 }); }, {});
+  const P = await import("../plugin.js");
+  assert.deepEqual(await P.home(), []);
+  assert.deepEqual(await P.search({ q: "matrix" }), []);
+  assert.equal(calls, 0, "sin cookie no toca la red");
+  globalThis.kino = fakeKino(async () => { calls++; return new Response("{}", { status: 401 }); }, { cookieHeader: "bx_web=vencida" });
+  assert.deepEqual(await P.home(), []);
+  assert.deepEqual(await P.search({ q: "matrix" }), []);
+  assert.ok(calls > 0);
 });
