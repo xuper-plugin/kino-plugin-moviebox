@@ -22,6 +22,21 @@ function appHeaders(extra) {
   return h;
 }
 
+// Headers del reproductor: nginx da 403 sin un User-Agent de navegador (VOD HLS/MP4) y el relay en vivo pide
+// además la cookie. Kino los manda en cada petición del stream (playlist, segmentos, subtítulos) a cinebetix.com.
+function streamHeaders() {
+  const h = { "User-Agent": BROWSER_UA, Referer: WEB_BASE + "/" };
+  const ck = cookieHeader();
+  if (ck) h.Cookie = ck;
+  return h;
+}
+
+// Filas clásicas de Kino (Inicio, búsqueda, Ver más): un póster de /api/bfhd/img necesita la cookie, que el cargador
+// de imágenes de Kino no manda; con imageSource Kino le pide los bytes a image(), y kino.fetch sí la lleva.
+const BFHD_IMG = WEB_BASE + "/api/bfhd/img?";
+function imgRef(u) { return typeof u === "string" && u.startsWith(BFHD_IMG) ? { source: "plugin", handle: u.slice(WEB_BASE.length) } : u; }
+function classic(it) { return it && it.poster ? { ...it, poster: imgRef(it.poster) } : it; }
+
 // URL absoluta o relativa a cinebetix.com (los embedUrl/streams pueden venir de cualquiera de las dos formas).
 function absUrl(u) { return !u ? u : (/^https?:/.test(u) ? u : WEB_BASE + (String(u).startsWith("/") ? u : "/" + u)); }
 
@@ -235,13 +250,14 @@ async function resolveVod(ref) {
     try {
       const u = await readOk(await kino.fetch(absUrl(hls.embedUrl), { headers: appHeaders() }), hls.embedUrl);
       const m3u8 = u && Array.isArray(u.streams) && u.streams[0] && u.streams[0].url;
-      if (m3u8) return compact({ url: absUrl(m3u8), mime: "application/vnd.apple.mpegurl", subtitles: subs.length ? subs : undefined, expiresInSeconds: 9000 });
+      if (m3u8) return compact({ url: absUrl(m3u8), mime: "application/vnd.apple.mpegurl", headers: streamHeaders(), subtitles: subs.length ? subs : undefined, expiresInSeconds: 9000 });
     } catch (e) { log("hls falló, uso MP4", e.message); }
   }
   if (!direct) throw kino.error("unavailable", "sin fuente reproducible");
   return compact({
     url: absUrl(direct.embedUrl),
     mime: "video/mp4",
+    headers: streamHeaders(),
     subtitles: subs.length ? subs : undefined,
     expiresInSeconds: expiresFrom(direct.embedUrl),
   });
@@ -266,7 +282,7 @@ async function resolveLive(ref) {
   for (const c of cols) { ch = (c.liveAddressList || []).find((x) => x.channelCode === code); if (ch) break; }
   if (!ch || !ch.playUrl) throw kino.error("not_found", "canal no encontrado");
   const url = /^https?:/.test(ch.playUrl) ? ch.playUrl : WEB_BASE + ch.playUrl; // relay/magis en cinebetix.com, abierto
-  return { url, mime: "application/vnd.apple.mpegurl", expiresInSeconds: 300 };
+  return compact({ url, mime: "application/vnd.apple.mpegurl", headers: url.startsWith(WEB_BASE) ? streamHeaders() : undefined, expiresInSeconds: 300 });
 }
 
 
@@ -670,7 +686,7 @@ function settingsView() {
 export async function search(query) {
   const q = typeof query === "string" ? query : (query && query.q) || "";
   if (!q.trim()) return [];
-  return searchItems(q, 30);
+  return (await searchItems(q, 30)).map(classic);
 }
 
 export async function home() {
@@ -679,14 +695,14 @@ export async function home() {
   const rows = [];
   const recent = await recentRow();
   const seen = new Set(); // dedupe: cada título en una sola fila (las shelves se solapan mucho)
-  if (recent) { rows.push(recent); recent.items.forEach((it) => seen.add(it.id)); }
+  if (recent) { rows.push({ ...recent, items: recent.items.map(classic) }); recent.items.forEach((it) => seen.add(it.id)); }
   (data.shelves || []).forEach((shelf, i) => {
     const items = [];
     for (const it of shelf.items || []) {
       const m = toItem(it);
       if (seen.has(m.id)) continue;
       seen.add(m.id);
-      items.push(m);
+      items.push(classic(m));
       if (items.length >= 30) break;
     }
     if (items.length) rows.push({ id: shelfId(i), title: shelf.title || shelf.name || "", items });
@@ -704,7 +720,7 @@ export async function browse(ref, cursor) {
   const page = cursor ? Number(cursor) : 1;
   if (!Number.isInteger(page) || page < 1 || page > 100) throw kino.error("not_found", "página inválida");
   const all = await searchItems(q, page * 30);
-  const items = all.slice((page - 1) * 30, page * 30);
+  const items = all.slice((page - 1) * 30, page * 30).map(classic);
   return { items, next: all.length >= page * 30 ? String(page + 1) : undefined };
 }
 export async function episodes(ref) {
@@ -816,7 +832,7 @@ export async function screenEvent(ev) {
       const live = state.tab === "envivo"; // en TV en vivo, el buscador filtra canales
       try {
         if (live) { const chans = await channelSearchCompact(text); return { state: { found: chans, foundLive: true, searchQ: text, searchError: false }, ui: SEARCHED }; }
-        const found = await search({ q: text });
+        const found = await searchItems(text, 30); // URLs (no handles): la pantalla no acepta imageSource
         return { state: { found: found.slice(0, 60).map(sc), foundLive: false, searchQ: text, searchError: false }, ui: SEARCHED };
       } catch (err) { log("screen search failed", err.message); return { state: { found: null, foundLive: live, searchQ: text, searchError: true }, ui: SEARCHED }; }
     }
@@ -847,6 +863,21 @@ export async function widget() {
     const recs = (d.recommends || []).filter((it) => it.type === "movie").slice(0, 6);
     return { title: "MovieBox", items: recs.map((it) => { const t = toItem(it); return compact({ title: (t.title || "").slice(0, 60), subtitle: t.year ? String(t.year).slice(0, 60) : undefined, image: t.poster, ref: t.ref, kind: "movie" }); }) };
   } catch (e) { return { title: "MovieBox", items: [] }; }
+}
+
+// imageSource: Kino pide aquí los pósters de las filas clásicas que llevan { source: "plugin", handle }.
+// Solo acepta handles /api/bfhd/img?... (los que arma imgRef); el ancho se limita para no pasar de 256 KB.
+const IMG_MIMES = ["image/jpeg", "image/png", "image/webp"];
+export async function image(arg) {
+  const handle = String((arg && arg.handle) || "");
+  if (!/^\/api\/bfhd\/img\?[A-Za-z0-9=&%._-]{1,400}$/.test(handle)) throw kino.error("not_found", "handle de imagen desconocido");
+  const url = WEB_BASE + handle.replace(/([?&]w=)(\d+)/, (_, p, w) => p + Math.min(Number(w), 500));
+  const r = await kino.fetch(url, { headers: appHeaders({ Accept: "image/webp,image/jpeg,image/png" }) });
+  if (r.status === 401 || r.status === 403) throw kino.error("auth_required", "imagen " + r.status);
+  if (r.status < 200 || r.status >= 300) throw kino.error("not_found", "imagen " + r.status);
+  const mime = String((r.headers && r.headers["content-type"]) || "").split(";")[0].trim();
+  if (!IMG_MIMES.includes(mime)) throw kino.error("not_found", "no es una imagen: " + mime);
+  return { bytes: r.base64(), mime };
 }
 
 // Ajuste-acción "Verificar": abre una ventana visualBrowser en cinebetix.com para que la persona pase el

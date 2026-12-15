@@ -1,7 +1,7 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "apiVersion": 37,
   "entry": "plugin.js",
   "visualBrowser": true,
@@ -21,7 +21,8 @@
     "resolve",
     "screen",
     "homeWidget",
-    "channels"
+    "channels",
+    "imageSource"
   ],
   "screen": {
     "label": "MovieBox",
@@ -100,6 +101,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "647f0d0f079d6985a5ba69dd1d58f03be2d00fefaf33f3548382b7388e24afeb6cfbdcdfd3695ab3758638b0e749da670a403f3f0f4de524a47d24d662b1b40d"
+    "value": "9f78528806aef4b950b712a57db99741a1411998650058bfba62fd71668f61e9137ca74d43aef988c32de2d9a39cd78d12bf78e67c15a7fbd791eb1c055e300d"
   }
 }

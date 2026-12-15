@@ -96,3 +96,22 @@ test("toItem with a null tmdbId does not write 'null' into the ref", () => {
   assert.ok(!it.ref.includes(":null:"), "sin ':null:' en el ref: " + it.ref);
   assert.equal(_t.decodeRef(it.ref).tmdbId, "", "tmdbId vacío -> resolveVod dará error claro");
 });
+
+test("search (fila clásica) usa handles de imageSource para los pósters de /api/bfhd/img", async () => {
+  globalThis.kino = fakeKino(async () => new Response(JSON.stringify({ items: [{ id: "AB12CD34EF56AB12CD34EF56AB12CD34", title: "X", type: "movie", isSeries: false, poster: "/api/bfhd/img?id=AB12&k=v&w=342" }] }), { status: 200, headers: { "content-type": "application/json" } }));
+  const { search } = await import("../plugin.js");
+  const [it] = await search("x");
+  assert.deepEqual(it.poster, { source: "plugin", handle: "/api/bfhd/img?id=AB12&k=v&w=342" });
+});
+
+test("image() baja el póster con cookie+Referer, limita el ancho y rechaza handles ajenos", async () => {
+  let seen;
+  globalThis.kino = fakeKino(async (url, opts) => { seen = { url, opts }; return { status: 200, headers: { "content-type": "image/jpeg" }, base64: () => "QUJD" }; }, { cookieHeader: "bx_web=abc" });
+  const { image } = await import("../plugin.js");
+  const out = await image({ handle: "/api/bfhd/img?id=AB12&k=b&w=1280" });
+  assert.deepEqual(out, { bytes: "QUJD", mime: "image/jpeg" });
+  assert.equal(seen.url, "https://cinebetix.com/api/bfhd/img?id=AB12&k=b&w=500");
+  assert.equal(seen.opts.headers.Cookie, "bx_web=abc");
+  assert.equal(seen.opts.headers.Referer, "https://cinebetix.com/");
+  await assert.rejects(image({ handle: "https://evil.example/x.png" }), /handle de imagen/);
+});
