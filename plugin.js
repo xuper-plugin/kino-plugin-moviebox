@@ -2,16 +2,28 @@
 // Un solo archivo, sin build: contrato arriba, pantalla abajo (como archive).
 // API: https://api-tv.cinebetix.com (+ cinebetix.com para búsqueda/detalle y relay en vivo).
 
-// ==================== API (Task 2) ====================
-const API_BASE = "https://api-tv.cinebetix.com";
-const WEB_BASE = "https://cinebetix.com"; // búsqueda y detalle de serie (bfhd) + relay en vivo
-// El reproductor solo necesita el User-Agent de la app (+ X-Bettix-App) para el MP4 directo: verificado
-// que da 206 con UA sin la key. Así el stream NO lleva la key (sigue sellada, solo para kino.fetch).
-const STREAM_HEADERS = { "User-Agent": "BettixPlayTV/16.9 (Android)", "X-Bettix-App": "play/8" };
+// ==================== API — CAMINO WEB (dic-2026) ====================
+// La API cerró: ahora exige una sesión de INVITADO por cookie `bx_web`, acuñada al pasar el control
+// humano (Cloudflare Turnstile) en una ventana visualBrowser (ajuste "Verificar"), MÁS Referer/Origin
+// = cinebetix.com y un User-Agent de navegador. Todo el tráfico va por cinebetix.com. La cookie dura
+// ~4 h; al caducar (401) el usuario re-verifica. Los streams van firmados por token en la URL -> sin cookie.
+const WEB_BASE = "https://cinebetix.com";
+const API_BASE = WEB_BASE;
+const BROWSER_UA = "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+
+// visualBrowser guarda `bx_web=...` en el ajuste password `cookieHeader` (format:header); el usuario
+// también puede pegarla a mano. Es la única credencial del camino web.
+function cookieHeader() { return (kino.config.get("cookieHeader") || "").trim(); }
 
 function appHeaders(extra) {
-  return { "X-Bettix-Key": kino.secret("apiKey"), "X-Bettix-App": "play/8", Accept: "application/json", ...(extra || {}) };
+  const h = { Accept: "application/json", "User-Agent": BROWSER_UA, Referer: WEB_BASE + "/", Origin: WEB_BASE, ...(extra || {}) };
+  const ck = cookieHeader();
+  if (ck) h.Cookie = ck;
+  return h;
 }
+
+// URL absoluta o relativa a cinebetix.com (los embedUrl/streams pueden venir de cualquiera de las dos formas).
+function absUrl(u) { return !u ? u : (/^https?:/.test(u) ? u : WEB_BASE + (String(u).startsWith("/") ? u : "/" + u)); }
 
 function withQuery(url, params) {
   if (!params) return url;
@@ -26,6 +38,7 @@ function withQuery(url, params) {
 
 // kino.fetch NO lanza en non-2xx: hay que comprobar status y mapear a kino.error.
 async function readOk(res, url) {
+  if (res.status === 401 || res.status === 403) throw kino.error("auth_required", `HTTP ${res.status}: ${url}`, { userMessage: "Tu sesión de MovieBox venció. Abre los ajustes del plugin y toca «Verificar» para pasar el control humano otra vez." });
   if (res.status < 200 || res.status >= 300) throw kino.error(res.status === 404 ? "not_found" : "unavailable", `HTTP ${res.status}: ${url}`);
   return res.json();
 }
@@ -117,24 +130,34 @@ function expiresFrom(embedUrl) {
   return Math.max(30, Math.min(86400, left > 0 ? left : 9000));
 }
 
-function subUrl(u) { return /^https?:/.test(u) ? u : API_BASE + u; }
-
 function qualityPref() { return kino.config.get("quality") || "auto"; }
 
 // ==================== DORAMAS (Task 5) ====================
 // DramaBx (api-tv). Catálogo con shelves; detalle con episodes; stream.m3u8 -> 302 a un MP4 en CDN
 // (header-free, URL firmada por Expires). kind "series". refs: dorama:<bookId> y dorama:ep:<bookId>:<chapter>.
 function doramaItem(x) {
-  return compact({ id: x.id, ref: "dorama:" + x.id, title: x.title || "", kind: "series", poster: x.coverUrl, overview: (x.synopsis || "").slice(0, 400) || undefined });
+  if (!x) return null;
+  const id = x.id || x.bookId;
+  if (!id) return null;
+  return compact({ id, ref: "dorama:" + id, title: x.title || "", kind: "series", poster: x.coverUrl || x.cover, overview: (x.synopsis || x.intro || "").slice(0, 400) || undefined });
 }
 
+// Camino web: dramabx/web.json -> { dramas[], shelves[], featured }. Las shelves referencian dramas por id
+// (string); hay que resolverlos contra el índice `dramas`. featured son objetos directos.
 async function doramasRows() {
-  const c = await apiGet("api/dramabx/catalog.json");
+  const c = await apiGet("api/dramabx/web.json");
+  const byId = {};
+  ((c && c.dramas) || []).forEach((d) => { const id = d.id || d.bookId; if (id) byId[id] = d; });
+  const toItems = (arr) => (arr || []).map((x) => doramaItem(typeof x === "string" ? byId[x] : x)).filter(Boolean);
   const rows = [];
   ((c && c.shelves) || []).forEach((s, i) => {
-    const items = (s.items || []).map(doramaItem);
-    if (items.length) rows.push({ id: "drama" + i, title: s.title || "", items });
+    const items = toItems(s.items || s.dramas);
+    if (items.length) rows.push({ id: "drama" + i, title: s.title || s.name || "", items });
   });
+  if (!rows.length && c) {
+    const items = toItems(c.featured).concat(toItems((c.dramas || []).slice(0, 30)));
+    if (items.length) rows.push({ id: "drama0", title: "Doramas", items: items.slice(0, 30) });
+  }
   return rows;
 }
 
@@ -144,8 +167,9 @@ async function doramasEpisodes(ref) {
   if (!bookId) return { episodes: [] };
   const d = await apiGet("api/dramabx/detail", { id: bookId });
   const data = (d && d.data) || {};
-  const episodes = (data.episodes || []).map((e) => ({
-    season: 1, number: Number(e.serialNumber), ref: "dorama:ep:" + bookId + ":" + e.serialNumber, title: e.title || "Capítulo " + e.serialNumber,
+  // El resolve del camino web usa chapterId (no serialNumber): el ref lleva el chapterId.
+  const episodes = (data.episodes || data.chapters || []).map((e) => ({
+    season: 1, number: Number(e.serialNumber), ref: "dorama:ep:" + bookId + ":" + (e.chapterId || e.id || e.serialNumber), title: e.title || "Capítulo " + e.serialNumber,
   }));
   return { series: { title: data.title }, episodes };
 }
@@ -159,7 +183,7 @@ async function doramasEpisodes(ref) {
 const LIVE_GENRE = { deportes: "deportes", "cine-series": "series", "canales-24-7": "otros", infantiles: "infantil", "documentales-cultura": "documentales", noticias: "noticias", "variedades-entretenimiento": "entretenimiento" };
 function colId(name) { return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 async function channelsData() {
-  const r = await apiGet("api/channels", null, WEB_BASE);
+  const r = await apiPost("api/channels", {}, WEB_BASE); // el camino web pide POST (antes GET)
   return (r && r.data && r.data.liveColumnList) || [];
 }
 function liveChannelItem(ch, catId) {
@@ -190,52 +214,49 @@ async function sportsStandings(league) {
 }
 
 // ==================== RESOLVE router (Task 4) ====================
-// VOD: vod/sources (tmdbId+title+type+year[+season+episode]) -> fuente "direct" = MP4 progresivo en
-// api-tv (host declarado) que EXIGE el header X-Bettix-Key -> signing:"request" + sign() (el marker de
-// secreto no vale en Stream.headers; sign() sí puede llamar kino.secret). Subtítulos no piden header.
+// VOD: vod/sources -> fuentes con embedUrl. HLS (unlimplay) = GET su embedUrl -> {streams:[{url}]} (m3u8,
+// arranca al instante). MP4 "direct" = embedUrl firmado por token (arranca lento, ~10s). Ambos streams van
+// FIRMADOS por token en la URL -> NO llevan cookie (verificado 206 con y sin cookie): ExoPlayer los reproduce
+// directo. La cookie+referer solo hace falta para la llamada a la API (vod/sources, unlimplay).
 async function resolveVod(ref) {
   const d = decodeRef(ref);
   if (!d.tmdbId) throw kino.error("unavailable", "no se puede resolver sin tmdbId");
   const body = {
     tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle,
     type: d.type === "tv" ? "tv" : "movie", year: d.year, quality: qualityPref(),
-    season: Number(d.season || 0), episode: Number(d.episode || 0), isAnime: d.isAnime,
+    season: Number(d.season || 0), episode: Number(d.episode || 0), isAnime: d.isAnime, client: "web",
   };
   const r = await apiPost("api/vod/sources", body);
   const sources = (r && r.data) || [];
   const direct = sources.find((s) => s.isDirect && s.embedUrl);
-  const subs = ((direct && direct.subtitles) || []).map((s) => compact({ url: subUrl(s.url), lang: s.language || "es", label: s.label }));
-  // Preferir HLS (unlimplay): arranca al instante; el MP4 "direct" progresivo tarda ~10s en ExoPlayer
-  // (moov al final). Ambos piden solo User-Agent (+X-Bettix-App), NO la key -> STREAM_HEADERS, sin firma.
-  const hls = sources.find((s) => (s.id === "unlimplay" || /^hls$/i.test(s.type || "")) && s.embedUrl);
-  if (hls) {
+  const subs = ((direct && direct.subtitles) || []).map((s) => compact({ url: absUrl(s.url), lang: s.language || "es", label: s.label }));
+  const hls = sources.find((s) => /unlimplay/.test(s.embedUrl || "") || s.id === "unlimplay" || /^hls$/i.test(s.type || ""));
+  if (hls && hls.embedUrl) {
     try {
-      const u = await apiGet(hls.embedUrl, null);
+      const u = await readOk(await kino.fetch(absUrl(hls.embedUrl), { headers: appHeaders() }), hls.embedUrl);
       const m3u8 = u && Array.isArray(u.streams) && u.streams[0] && u.streams[0].url;
-      if (m3u8) return compact({ url: API_BASE + m3u8, mime: "application/vnd.apple.mpegurl", headers: STREAM_HEADERS, subtitles: subs.length ? subs : undefined, expiresInSeconds: 9000 });
+      if (m3u8) return compact({ url: absUrl(m3u8), mime: "application/vnd.apple.mpegurl", subtitles: subs.length ? subs : undefined, expiresInSeconds: 9000 });
     } catch (e) { log("hls falló, uso MP4", e.message); }
   }
   if (!direct) throw kino.error("unavailable", "sin fuente reproducible");
   return compact({
-    url: API_BASE + direct.embedUrl,
+    url: absUrl(direct.embedUrl),
     mime: "video/mp4",
-    headers: STREAM_HEADERS,
     subtitles: subs.length ? subs : undefined,
     expiresInSeconds: expiresFrom(direct.embedUrl),
   });
 }
 
+// Doramas (Shorts): dramabx/resolve?id=<bookId>&chapter=<chapterId> -> { url } (stream firmado, sin cookie).
 async function resolveDorama(ref) {
   const p = String(ref).split(":");
   const bookId = p[1] === "ep" ? p[2] : p[1];
-  const chapter = p[1] === "ep" ? p[3] : "1";
+  const chapter = p[1] === "ep" ? p[3] : "";
   if (!bookId) throw kino.error("unavailable", "dorama sin id");
-  const streamUrl = withQuery(API_BASE + "/api/dramabx/stream.m3u8", { id: bookId, chapter });
-  const res = await kino.fetch(streamUrl, { headers: appHeaders(), redirect: "manual" });
-  const h = res.headers || {};
-  const loc = typeof h.get === "function" ? h.get("location") : (h.location || h.Location);
-  if (res.status >= 300 && res.status < 400 && loc) return { url: loc, mime: "video/mp4" }; // CDN firmado, sin header
-  throw kino.error(res.status === 404 ? "not_found" : "unavailable", "dorama HTTP " + res.status);
+  const r = await apiGet("api/dramabx/resolve", { id: bookId, chapter });
+  const url = r && (r.url || (Array.isArray(r.streams) && r.streams[0] && r.streams[0].url));
+  if (!url) throw kino.error("unavailable", "dorama sin stream");
+  return compact({ url: absUrl(url), mime: /\.m3u8(\?|$)/.test(url) ? "application/vnd.apple.mpegurl" : "video/mp4", expiresInSeconds: 9000 });
 }
 async function resolveLive(ref) {
   const code = dec(String(ref).slice("live:".length));
@@ -334,10 +355,8 @@ const sectionOf = (id) => SECTIONS.find((s) => s.id === id) || SECTIONS[0];
 
 // ---- Carga de datos por sección (solo en screenEvent) ----
 let _homeCache = null;
-// vod/home: primero cinebetix.com (WEB_BASE); si falla, api-tv. Misma respuesta en ambos.
 async function vodHomeRaw() {
-  try { const r = await apiPost("api/vod/home", {}, WEB_BASE); if (r && r.data) return r; } catch (e) { log("vod/home web falló, uso api-tv", e.message); }
-  return apiPost("api/vod/home", {});
+  return apiPost("api/vod/home", {}, WEB_BASE);
 }
 async function vodHomeData() { if (!_homeCache) { const r = await vodHomeRaw(); _homeCache = (r && r.data) || {}; } return _homeCache; }
 
@@ -795,5 +814,30 @@ export async function widget() {
   } catch (e) { return { title: "MovieBox", items: [] }; }
 }
 
+// Ajuste-acción "Verificar": abre una ventana visualBrowser en cinebetix.com para que la persona pase el
+// control humano (Cloudflare Turnstile); Kino guarda la cookie `bx_web` en el ajuste password `cookieHeader`
+// y la ventana se cierra sola al tenerla. Sin visualBrowser (escritorio / aparato sin WebView): pegar a mano.
+export async function action(key) {
+  if (key !== "verificar") return;
+  if (!kino.visualBrowser || !kino.visualBrowser.available) {
+    return { message: "Este aparato no puede abrir la ventana. Entra a cinebetix.com en un navegador, copia la cookie bx_web y pégala en el campo de abajo." };
+  }
+  try {
+    const r = await kino.visualBrowser.open({
+      url: WEB_BASE + "/",
+      title: "Verificación",
+      doneWhen: { cookies: ["bx_web"] },
+      collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header" } },
+      userAgent: "browser",
+      timeoutMs: 300000,
+    });
+    if (r.status === "done" && r.stored) return { message: "Verificado ✓ Ya puedes usar MovieBox." };
+    if (r.status === "timeout") return { message: "Se agotó el tiempo. Intenta de nuevo." };
+    return { message: "No se completó la verificación." };
+  } catch (e) {
+    return { message: "No se pudo abrir la verificación: " + (e && e.message || "error") };
+  }
+}
+
 // Helpers expuestos solo para los tests (Kino nunca los llama).
-export const _t = { apiGet, apiPost, withQuery, toItem, toRow, posterUrl, vodRef, epRef, decodeRef, isSeriesItem, overviewOf, compact, doramaItem, doramasRows, sportsData, sportsStandings, historyAdd, recentRow, audioPref, sc, scard };
+export const _t = { apiGet, apiPost, withQuery, toItem, toRow, posterUrl, vodRef, epRef, decodeRef, isSeriesItem, overviewOf, compact, doramaItem, doramasRows, sportsData, sportsStandings, historyAdd, recentRow, audioPref, sc, scard, appHeaders, cookieHeader, absUrl };

@@ -1,4 +1,4 @@
-// Task 5 — doramas (DramaBx): catálogo (filas de pantalla), episodios y resolve (302 -> MP4 CDN).
+// Task 5 — doramas (DramaBx, camino web): catálogo (web.json), episodios (chapterId) y resolve ({url}).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,8 +17,8 @@ function server() {
     asked.push(String(url));
     const u = new URL(url);
     if (u.pathname === "/api/dramabx/detail") return new Response(detailFix, { status: 200, headers: { "content-type": "application/json" } });
-    if (u.pathname === "/api/dramabx/catalog.json") return new Response(JSON.stringify(catFix), { status: 200, headers: { "content-type": "application/json" } });
-    if (u.pathname === "/api/dramabx/stream.m3u8") return new Response(null, { status: 302, headers: { location: CDN } });
+    if (u.pathname === "/api/dramabx/web.json") return new Response(JSON.stringify(catFix), { status: 200, headers: { "content-type": "application/json" } });
+    if (u.pathname === "/api/dramabx/resolve") return new Response(JSON.stringify({ success: true, url: CDN }), { status: 200, headers: { "content-type": "application/json" } });
     return new Response("{}", { status: 404 });
   };
   return { fetchImpl, asked };
@@ -29,20 +29,21 @@ async function run(fn, args, config, fetchImpl) {
   return r.output;
 }
 
-test("episodes of a dorama lists chapters with dorama:ep refs", async () => {
+test("episodes of a dorama lists chapters with dorama:ep refs carrying the chapterId", async () => {
   const { fetchImpl, asked } = server();
   const out = await run("episodes", ["dorama:db_41000102982"], {}, fetchImpl);
   assert.ok(Array.isArray(out.episodes) && out.episodes.length >= 2);
-  assert.equal(out.episodes[0].ref, "dorama:ep:db_41000102982:1");
+  assert.equal(out.episodes[0].ref, "dorama:ep:db_41000102982:568932236"); // chapterId, no serialNumber
   assert.ok(asked.some((u) => u.includes("/api/dramabx/detail") && u.includes("db_41000102982")));
 });
 
-test("resolve of a dorama chapter follows the 302 to the CDN mp4 (header-free)", async () => {
+test("resolve of a dorama chapter returns the signed stream url (header-free)", async () => {
   const { fetchImpl, asked } = server();
-  const s = await run("resolve", ["dorama:ep:db_41000102982:1"], {}, fetchImpl);
+  const s = await run("resolve", ["dorama:ep:db_41000102982:568932236"], {}, fetchImpl);
   assert.equal(s.mime, "video/mp4");
   assert.equal(s.url, CDN);
-  assert.ok(asked.some((u) => u.includes("/api/dramabx/stream.m3u8") && u.includes("chapter=1")));
+  assert.deepEqual(s.headers || {}, {}, "stream firmado: sin headers");
+  assert.ok(asked.some((u) => u.includes("/api/dramabx/resolve") && u.includes("chapter=568932236")));
 });
 
 test("doramaItem/doramasRows map the catalog shelves (series cards)", async () => {

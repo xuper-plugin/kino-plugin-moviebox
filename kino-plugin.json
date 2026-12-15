@@ -1,14 +1,14 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.1.15",
+  "version": "0.2.0",
   "apiVersion": 37,
   "entry": "plugin.js",
+  "visualBrowser": true,
   "description": "Películas, series, anime, doramas, TV en vivo y deportes",
   "author": "xuper-plugin",
   "discoverable": true,
   "hosts": [
-    "api-tv.cinebetix.com",
     "cinebetix.com",
     "image.tmdb.org"
   ],
@@ -39,10 +39,19 @@
     "surface": "#141C22"
   },
   "icon": "icon.png",
-  "secrets": {
-    "apiKey": "kino-sealed:v1:ULjgC3b-2cCJIqEy-GK5oRkEdFrq7YC_W01DmGQJQzFSF8-Z8YK-o3XObWlvlgvwcfaynp8zJjN6bXkk6ps5PS9OMuP87JcbvklZWlX4V28-NMlDLVqyPs6t8P4TyCitLaN_iQ"
-  },
   "settings": [
+    {
+      "key": "verificar",
+      "label": "Verificar (pasar el control humano)",
+      "labelEn": "Verify (pass the human check)",
+      "type": "action"
+    },
+    {
+      "key": "cookieHeader",
+      "label": "Cookie de sesión (o pégala a mano)",
+      "labelEn": "Session cookie (or paste by hand)",
+      "type": "password"
+    },
     {
       "key": "audio",
       "label": "Idioma",
@@ -86,6 +95,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "7869b7ab6fb88a5bbdc4e50286a1d412044f3c55c74175da637e2c7c62d621f870150b5bdab8317466478365ece9e0658e2490beada38a069c9c581c2ce67507"
+    "value": "c32bafd2206b7e4f7d761f78c605efae9c185802f6fca4adc89f7e9e4b0117fbd54cf43ef0b90271952d738de4e2447e6554b8317809dbed93062556184d2a01"
   }
 }

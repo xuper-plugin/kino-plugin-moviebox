@@ -5,12 +5,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-function fakeKino(fetchImpl) {
+function fakeKino(fetchImpl, cfg = {}) {
   return {
     fetch: fetchImpl,
     secret: (n) => "SECRET:" + n,
     error: (code, msg) => Object.assign(new Error(msg || code), { kinoCode: code }),
-    config: { get: () => undefined },
+    config: { get: (k) => cfg[k] },
   };
 }
 globalThis.kino = fakeKino(async () => new Response("{}", { status: 200 }));
@@ -72,9 +72,23 @@ test("apiGet sends the app headers and returns parsed JSON", async () => {
     return new Response(JSON.stringify({ success: true }), { status: 200, headers: { "content-type": "application/json" } });
   });
   const out = await _t.apiGet("api/vod/home");
-  assert.equal(seen.headers["X-Bettix-App"], "play/8");
-  assert.equal(seen.headers["X-Bettix-Key"], "SECRET:apiKey");
+  // Camino web: Referer/Origin = cinebetix.com + UA de navegador (sin X-Bettix-Key).
+  assert.equal(seen.headers["Referer"], "https://cinebetix.com/");
+  assert.equal(seen.headers["Origin"], "https://cinebetix.com");
+  assert.ok(/Mozilla\//.test(seen.headers["User-Agent"]));
+  assert.equal(seen.headers["X-Bettix-Key"], undefined);
+  assert.equal(seen.headers["Cookie"], undefined); // sin verificar: no hay cookie
   assert.deepEqual(out, { success: true });
+});
+
+test("apiGet sends the bx_web cookie once verified", async () => {
+  let seen;
+  globalThis.kino = fakeKino(async (url, opts) => {
+    seen = opts;
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers: { "content-type": "application/json" } });
+  }, { cookieHeader: "bx_web=abc123" });
+  await _t.apiGet("api/vod/home");
+  assert.equal(seen.headers["Cookie"], "bx_web=abc123");
 });
 
 test("toItem with a null tmdbId does not write 'null' into the ref", () => {
