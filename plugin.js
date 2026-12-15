@@ -66,16 +66,19 @@ function overviewOf(x) {
   return t ? t.slice(0, 400) : undefined;
 }
 
-// ref VOD: lleva lo que vod/sources necesita (tmdbId, type, title, year, isAnime) + contentId hex si lo
-// conocemos (items de search; en vod/home no viene). episodes() usa el contentId para bfhd/title.
+// Poster compacto para el ref (sin el host, para no alargar): "/t/p/.." o "/api/bfhd/img..".
+function posterCompact(u) { return u ? String(u).replace("https://image.tmdb.org", "").replace(WEB_BASE, "") : ""; }
+
+// ref VOD: tmdbId, type, title, year, isAnime, contentId (de search) y poster compacto (p8) para que
+// "Seguir viendo" tenga thumbnail (historyAdd en resolve lo saca del ref). episodes() usa contentId.
 function vodRef(x) {
-  return ["vod", vodType(x), x.tmdbId, x.year || "", enc(x.title || x.name || ""), enc(x.originalTitle || ""), isAnimeItem(x) ? 1 : 0, contentIdOf(x)].join(":");
+  return ["vod", vodType(x), x.tmdbId, x.year || "", enc(x.title || x.name || ""), enc(x.originalTitle || ""), isAnimeItem(x) ? 1 : 0, contentIdOf(x), enc(posterCompact(x.poster))].join(":");
 }
 function epRef(x, season, episode) { return vodRef(x) + ":" + season + ":" + episode; }
 
 function decodeRef(ref) {
   const p = String(ref).split(":");
-  return { scheme: p[0], type: p[1], tmdbId: p[2], year: p[3] || "", title: dec(p[4] || ""), originalTitle: dec(p[5] || ""), isAnime: p[6] === "1", contentId: p[7] || "", season: p[8], episode: p[9] };
+  return { scheme: p[0], type: p[1], tmdbId: p[2], year: p[3] || "", title: dec(p[4] || ""), originalTitle: dec(p[5] || ""), isAnime: p[6] === "1", contentId: p[7] || "", poster: posterUrl(dec(p[8] || "")), season: p[9], episode: p[10] };
 }
 
 function compact(o) { const r = {}; for (const k in o) if (o[k] !== undefined) r[k] = o[k]; return r; }
@@ -614,7 +617,7 @@ export async function resolve(ref) {
   if (scheme === "dorama") return resolveDorama(ref);
   if (scheme === "live") return resolveLive(ref); // los canales no van a "Seguir viendo"
   const s = await resolveVod(ref);
-  try { const d = decodeRef(ref); if (d.tmdbId) historyAdd({ id: d.tmdbId, ref, title: d.title, kind: d.type === "tv" ? "series" : "movie", year: d.year }); } catch (e) { /* best-effort */ }
+  try { const d = decodeRef(ref); if (d.tmdbId) historyAdd({ id: d.tmdbId, ref, title: d.title, kind: d.type === "tv" ? "series" : "movie", year: d.year, poster: d.poster }); } catch (e) { /* best-effort */ }
   return s;
 }
 

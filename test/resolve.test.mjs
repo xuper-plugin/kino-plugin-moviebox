@@ -33,8 +33,8 @@ async function run(fn, args, config, fetchImpl) {
 }
 
 const enc = encodeURIComponent;
-const movieRef = "vod:movie:1368337:2026:" + enc("La Odisea") + ":" + enc("The Odyssey") + ":0:";
-const seriesRef = "vod:tv:2316:2005:" + enc("The Office") + "::0:" + CID;
+const movieRef = "vod:movie:1368337:2026:" + enc("La Odisea") + ":" + enc("The Odyssey") + ":0::"; // p7 contentId, p8 poster (vacío)
+const seriesRef = "vod:tv:2316:2005:" + enc("The Office") + "::0:" + CID + ":"; // p8 poster vacío; +:s:e -> p9/p10
 
 test("resolve of a movie returns an HLS stream (fast start) with UA headers and subtitles", async () => {
   const { fetchImpl, asked } = server();
