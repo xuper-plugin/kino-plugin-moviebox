@@ -110,7 +110,7 @@ test("image() baja el póster con cookie+Referer, limita el ancho y rechaza hand
   const { image } = await import("../plugin.js");
   const out = await image({ handle: "/api/bfhd/img?id=AB12&k=b&w=1280" });
   assert.deepEqual(out, { bytes: "QUJD", mime: "image/jpeg" });
-  assert.equal(seen.url, "https://cinebetix.com/api/bfhd/img?id=AB12&k=b&w=500");
+  assert.equal(seen.url, "https://cinebetix.com/api/bfhd/img?id=AB12&k=b&w=780"); // un fondo (k=b): hasta 780
   assert.equal(seen.opts.headers.Cookie, "bx_web=abc");
   assert.equal(seen.opts.headers.Referer, "https://cinebetix.com/");
   await assert.rejects(image({ handle: "https://evil.example/x.png" }), /handle de imagen/);
@@ -274,4 +274,29 @@ test("la cookie renovada en oculto reemplaza solo bx_web: bx_humano (Full FHD) s
   const P = await import("../plugin.js");
   await P.search({ q: "matrix" });
   assert.equal(sent[0], "bx_web=renovada; bx_humano=h.zzzzzz.x");
+});
+
+test("details de una película: póster y fondo de bfhd/title como handles (la ficha abierta desde la pantalla tiene imagen)", async () => {
+  const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
+  globalThis.kino = fakeKino(async (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/api/bfhd/title") return json({ title: "Clayface", year: 2026, rating: 7.7, genres: ["Terror"], synopsis: "Un actor…",
+      poster: "/api/bfhd/img?id=AB&k=v&w=342", backdrop: "/api/bfhd/img?id=AB&k=b&w=1280" });
+    return json({}, 404);
+  }, { cookieHeader: "bx_web=x" });
+  const { details } = await import("../plugin.js");
+  const d = await details("vod:movie::2026:Clayface::0:AB12CD34EF56AB12CD34EF56AB12CD34:");
+  assert.deepEqual(d.backdrop, { source: "plugin", handle: "/api/bfhd/img?id=AB&k=b&w=1280" });
+  assert.deepEqual(d.poster, { source: "plugin", handle: "/api/bfhd/img?id=AB&k=v&w=342" });
+  assert.equal(d.year, "2026"); assert.equal(d.rating, 7.7); assert.deepEqual(d.genres, ["Terror"]);
+  assert.equal(await details("live:abc"), null, "solo títulos VOD");
+});
+
+test("image(): el fondo (k=b) se pide hasta 780 px; un póster sigue en 500", async () => {
+  const asked = [];
+  globalThis.kino = fakeKino(async (url) => { asked.push(String(url)); return { status: 200, headers: { "content-type": "image/jpeg" }, base64: () => "QUJD" }; }, { cookieHeader: "bx_web=x" });
+  const { image } = await import("../plugin.js");
+  await image({ handle: "/api/bfhd/img?id=AB&k=b&w=1280" });
+  await image({ handle: "/api/bfhd/img?id=AB&k=v&w=1280" });
+  assert.match(asked[0], /k=b&w=780$/); assert.match(asked[1], /k=v&w=500$/);
 });

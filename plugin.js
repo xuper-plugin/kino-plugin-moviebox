@@ -980,6 +980,30 @@ export async function browse(ref, cursor) {
   const items = all.slice((page - 1) * 30, page * 30).map(classic);
   return { items, next: all.length >= page * 30 ? String(page + 1) : undefined };
 }
+// Arte y datos de la ficha de Kino desde bfhd/title (póster y fondo con cookie → handles imageSource). Kino no toma el
+// fondo de TMDB: sin esto, una ficha abierta desde la pantalla (go.title, sin tarjeta) queda sin imagen grande.
+function titleArt(t) {
+  if (!t || typeof t !== "object") return {};
+  const pic = (u) => (u ? imgRef(posterUrl(u)) : undefined);
+  const genres = Array.isArray(t.genres) ? t.genres.map((g) => (typeof g === "string" ? g : g && (g.name || g.nombre))).filter((g) => typeof g === "string" && g).slice(0, 5) : undefined;
+  const rating = Number(t.rating);
+  return compact({
+    title: t.title || undefined, poster: pic(t.poster), backdrop: pic(t.backdrop), overview: overviewOf(t) || (typeof t.overview === "string" ? t.overview.slice(0, 400) : undefined),
+    year: /^\d{4}$/.test(String(t.year || "")) ? String(t.year) : undefined, genres: genres && genres.length ? genres : undefined,
+    rating: rating > 0 && rating <= 10 ? rating : undefined,
+  });
+}
+
+// La ficha de una PELÍCULA (Kino pregunta details; la de una serie lee episodes().series). Solo llena lo que falta.
+export async function details(ref) {
+  const r = String(ref || "");
+  if (!r.startsWith("vod:") || !cookieHeader()) return null;
+  const d = decodeRef(r);
+  if (!d.contentId) return d.poster ? { poster: imgRef(d.poster) } : null;
+  try { return titleArt(await apiGet("api/bfhd/title", { id: d.contentId }, WEB_BASE)); }
+  catch (e) { log("details falló", e && e.message); return d.poster ? { poster: imgRef(d.poster) } : null; }
+}
+
 export async function episodes(ref) {
   if (String(ref).startsWith("dorama:")) return doramasEpisodes(ref);
   const d = decodeRef(ref);
@@ -998,7 +1022,7 @@ export async function episodes(ref) {
     if (e.ok === false) continue;
     out.push({ season: Number(s.season), number: Number(e.n), ref: ref + ":" + s.season + ":" + e.n, title: "T" + s.season + " · E" + e.n });
   }
-  return { series: { title: d.title }, episodes: out };
+  return { series: compact({ ...titleArt(t), title: d.title || (t && t.title) || undefined }), episodes: out };
 }
 
 export async function resolve(ref) {
@@ -1123,7 +1147,8 @@ const IMG_MIMES = ["image/jpeg", "image/png", "image/webp"];
 export async function image(arg) {
   const handle = String((arg && arg.handle) || "");
   if (!/^\/api\/bfhd\/img\?[A-Za-z0-9=&%._-]{1,400}$/.test(handle)) throw kino.error("not_found", "handle de imagen desconocido");
-  const url = WEB_BASE + handle.replace(/([?&]w=)(\d+)/, (_, p, w) => p + Math.min(Number(w), 500));
+  const cap = /[?&]k=b(&|$)/.test(handle) ? 780 : 500; // el fondo de la ficha se ve grande; los pósters bastan con 500
+  const url = WEB_BASE + handle.replace(/([?&]w=)(\d+)/, (_, p, w) => p + Math.min(Number(w), cap));
   const r = await kino.fetch(url, { headers: appHeaders({ Accept: "image/webp,image/jpeg,image/png" }) });
   if (r.status === 401 || r.status === 403) throw kino.error("auth_required", "imagen " + r.status);
   if (r.status < 200 || r.status >= 300) throw kino.error("not_found", "imagen " + r.status);
