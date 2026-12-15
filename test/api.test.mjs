@@ -192,3 +192,26 @@ test("Verificar abre la ventana mostrando solo el reto (hide de la marca y los t
   assert.deepEqual(opts.hide, [".fondo", ".marca", ".eyebrow", ".copia h1", ".copia > p", ".pie"]);
   assert.ok(!opts.hide.some((s) => /desafio|estado|turnstile/i.test(s)), "nunca oculta el reto");
 });
+
+test("resolve con sesión vencida: renueva bx_web en oculto y reintenta una vez con la cookie nueva", async () => {
+  const store = {}; const sent = []; let captures = 0;
+  const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
+  globalThis.kino = {
+    ...fakeKino(async (url, opts) => {
+      const ck = (opts && opts.headers && opts.headers.Cookie) || ""; sent.push(ck);
+      if (ck !== "bx_web=nueva") return json({}, 401);
+      const u = new URL(url);
+      if (u.pathname === "/api/vod/sources") return json({ data: [{ id: "apibettixtv", embedUrl: "/api/vod/apibettixtv/movie/550" }] });
+      return json({ streams: [{ url: "/api/vod/hls-proxy?url=x", type: "hls" }] });
+    }, { cookieHeader: "bx_web=vieja" }),
+    storage: { get: (k) => store[k], set: (k, v) => { store[k] = v; } },
+    browser: { captureAll: true, capture: async () => { captures++; return { cookies: { bx_web: "nueva" } }; } },
+  };
+  const { resolve } = await import("../plugin.js");
+  const s = await resolve("vod:movie:550:1999:Fight%20Club::0::");
+  assert.equal(captures, 1, "una sola página oculta");
+  assert.equal(s.mime, "application/vnd.apple.mpegurl");
+  assert.equal(store.bxWeb, "bx_web=nueva");
+  assert.match(store.ocultoInfo, /pasó solo/);
+  assert.equal(sent[0], "bx_web=vieja");
+});
