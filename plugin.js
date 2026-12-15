@@ -805,7 +805,7 @@ function slide(c, i, L) {
   const sideL = sp(20 + L.left), sideR = sp(20 + L.right);
   return { type: "Stack", key: "slide-" + safeKey(c[0]), h: HERO_H, onTap: { go: { title: goTitle(c) } }, children: [
     { type: "Image", key: "slideImg-" + safeKey(c[0]), url: c[6] || backdropOf(c[5]) || c[5], fit: "cover", h: HERO_H, alt: c[1], positioned: FILL }, // TMDB w1280, si no el horizontal de cinebetix
-    { type: "Image", key: "slideScrim-" + safeKey(c[0]), url: SCRIM, fit: "cover", alt: "", positioned: FILL },
+    { type: "Image", key: "slideScrim-" + safeKey(c[0]), url: SCRIM, fit: "cover", h: HERO_H, alt: "", positioned: { top: 0, left: 0, right: 0 } }, // un Image no toma el alto de positioned: va con el de la foto
     { type: "Column", key: "slideText-" + safeKey(c[0]), gap: 12, positioned: { left: sideL, right: sideR, bottom: 16 }, children: [
       { type: "Row", key: "slideTagBox-" + safeKey(c[0]), alignSelf: "start", padding: { x: 8, y: 4 }, radius: "small", background: "primary", children: [{ type: "Text", key: "slideTag-" + safeKey(c[0]), style: "label", bold: true, ...tw("DESTACADO #" + (i + 1), "FEATURED #" + (i + 1)) }] },
       c[7] // el logo del título donde va su nombre (el nombre queda como texto para el lector de pantalla)
