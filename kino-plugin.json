@@ -1,12 +1,12 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "apiVersion": 37,
   "entry": "plugin.js",
   "description": "Películas, series, anime, doramas, TV en vivo y deportes",
   "author": "xuper-plugin",
-  "discoverable": false,
+  "discoverable": true,
   "hosts": [
     "api-tv.cinebetix.com",
     "cinebetix.com",
@@ -86,6 +86,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "8fd2abf9ea1f378c1a507c0e300f8766617018eb8be9a53b80b0d59d7fdbda41aae1721e5c9e4008d5fd109eef1e60aa4072ace1c1129e0450d384916a9cf802"
+    "value": "7869b7ab6fb88a5bbdc4e50286a1d412044f3c55c74175da637e2c7c62d621f870150b5bdab8317466478365ece9e0658e2490beada38a069c9c581c2ce67507"
   }
 }
