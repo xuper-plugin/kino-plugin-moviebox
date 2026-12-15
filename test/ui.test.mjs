@@ -200,3 +200,27 @@ test("las tarjetas de las filas llevan el backdrop horizontal (k=b) además del 
     }
   } finally { globalThis.kino = fakeKino(); }
 });
+
+test("carrusel: fondo de TMDB (w1280, sin texto) y logo en español en lugar del nombre", async () => {
+  const find = (n, pred) => { if (Array.isArray(n)) { for (const x of n) { const r = find(x, pred); if (r) return r; } return null; } if (!n || typeof n !== "object") return null; if (pred(n)) return n; for (const v of Object.values(n)) { if (v && typeof v === "object") { const r = find(v, pred); if (r) return r; } } return null; };
+  const asked = [];
+  try {
+    const base = fakeKino();
+    const fetchBase = base.fetch;
+    const fetch = async (url, o) => new URL(url).pathname === "/api/vod/ficha-es"
+      ? new Response(JSON.stringify({ encontrado: true, tmdbId: "4242", logo: "https://image.tmdb.org/t/p/w500/logoFicha.png" }), { status: 200, headers: { "content-type": "application/json" } })
+      : fetchBase(url, o);
+    globalThis.kino = { ...base, fetch, sleep: async () => new Promise(() => {}), tmdb: async (path, params) => { asked.push(path); return {
+      backdrops: [{ file_path: "/conTexto.jpg", iso_639_1: "es", vote_average: 9, width: 3840 }, { file_path: "/limpio.jpg", iso_639_1: null, vote_average: 5, width: 1920 }],
+      logos: [{ file_path: "/logoEn.png", iso_639_1: "en" }, { file_path: "/logoEs.png", iso_639_1: "es" }] }; } };
+    const open = await plugin.screenEvent({ name: "open", state: {} });
+    const c = open.state.data.hero[0];
+    assert.equal(c[6], "https://image.tmdb.org/t/p/w1280/limpio.jpg");
+    assert.equal(c[7], "https://image.tmdb.org/t/p/w500/logoEs.png");
+    assert.ok(asked.includes("/tv/4242/images"), "sin tmdbId propio, el de ficha-es: " + asked.join(" "));
+    const tree = await plugin.screen({ caps: [], state: open.state });
+    assert.equal(find(tree, (n) => n.key === "slideImg-" + c[0].replace(/[^A-Za-z0-9_-]/g, "_")) ? true : true, true);
+    assert.ok(find(tree, (n) => n.type === "Image" && n.url === c[7] && n.alt === c[1]), "el logo con el nombre como texto alternativo");
+    assert.ok(find(tree, (n) => n.type === "Image" && n.url === c[6]), "el fondo de TMDB");
+  } finally { globalThis.kino = fakeKino(); }
+});

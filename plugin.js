@@ -333,16 +333,53 @@ async function resolveFullFhd(d) {
 }
 
 // tmdbId por título con la misma búsqueda que usa la web (vod/ficha-es: título, original y año); "" si no lo encuentra.
-async function fichaTmdb(d) {
+async function fichaInfo(d) {
   try {
     const r = await apiGet("api/vod/ficha-es", compact({ tipo: d.type === "tv" ? "tv" : "movie", respaldo: "en",
-      titulo: d.title || undefined, original: d.originalTitle || undefined, anio: /^\d{4}$/.test(d.year) ? d.year : undefined }), WEB_BASE);
-    return r && r.encontrado && r.tmdbId ? String(r.tmdbId) : "";
+      titulo: d.title || undefined, original: d.originalTitle || undefined, anio: /^\d{4}$/.test(String(d.year || "")) ? String(d.year) : undefined }), WEB_BASE);
+    if (!r || !r.encontrado || !r.tmdbId) return { tmdbId: "", logo: "" };
+    return { tmdbId: String(r.tmdbId), logo: typeof r.logo === "string" && /^https:\/\/image\.tmdb\.org\//.test(r.logo) ? r.logo : "" };
   } catch (e) {
     if (isAuthError(e)) throw e;
     log("ficha-es falló", e && e.message);
-    return "";
+    return { tmdbId: "", logo: "" };
   }
+}
+async function fichaTmdb(d) { return (await fichaInfo(d)).tmdbId; }
+
+// ---- Arte del carrusel desde TMDB (kino.tmdb: la llave de Kino, su caché y sus límites) ----
+// El fondo horizontal de cinebetix sale pixelado a pantalla completa: TMDB lo tiene en w1280, más el logo del título.
+const TMDB_IMG = "https://image.tmdb.org/t/p/";
+function pickBackdrop(list) {
+  const all = (Array.isArray(list) ? list : []).filter((b) => b && typeof b.file_path === "string");
+  const best = (xs) => xs.sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.width || 0) - (a.width || 0))[0];
+  const b = best(all.filter((x) => !x.iso_639_1)) || best(all); // sin texto encima primero
+  return b ? TMDB_IMG + "w1280" + b.file_path : "";
+}
+function pickLogo(list) {
+  const all = (Array.isArray(list) ? list : []).filter((l) => l && typeof l.file_path === "string");
+  const l = all.find((x) => x.iso_639_1 === "es") || all.find((x) => x.iso_639_1 === "en") || all[0];
+  return l ? TMDB_IMG + "w500" + l.file_path : "";
+}
+async function heroArtOf(x) {
+  const type = isSeriesItem(x) ? "tv" : "movie";
+  let id = x.tmdbId ? String(x.tmdbId) : "", logo = "";
+  if (!id) { const f = await fichaInfo({ type, title: x.title || x.name, originalTitle: x.originalTitle, year: x.year }); id = f.tmdbId; logo = f.logo; }
+  let backdrop = "";
+  if (id && /^\d+$/.test(id) && typeof kino.tmdb === "function") {
+    try {
+      const im = await kino.tmdb("/" + type + "/" + id + "/images", { include_image_language: "es,en,null" });
+      backdrop = pickBackdrop(im && im.backdrops);
+      logo = pickLogo(im && im.logos) || logo;
+    } catch (e) { log("tmdb images falló", id, e && (e.code || e.message)); }
+  }
+  return [backdrop, logo];
+}
+// Con tope de tiempo: un TMDB lento nunca frena la carga de la pestaña (queda el fondo de cinebetix).
+async function heroArt(x) {
+  const art = heroArtOf(x).catch(() => ["", ""]);
+  if (typeof kino.sleep !== "function") return art;
+  return Promise.race([art, kino.sleep(4000).then(() => ["", ""])]);
 }
 
 // ~80% de los títulos de bfhd no traen tmdbId: Kino lo busca en TMDB por título y año (kino.meta, con SU llave; nunca
@@ -555,7 +592,7 @@ async function loadSeccion(sec) {
   const s = await apiGet("api/bfhd/seccion", { id: sec.seccion }, WEB_BASE);
   const dest = (s && s.destacados) || [];
   const filas = (s && s.filas) || [];
-  const hero = dest.slice(0, 5).map((it) => sc(toItem(it)));
+  const hero = await Promise.all(dest.slice(0, 5).map(async (it) => [...sc(toItem(it)), ...(await heroArt(it))]));
   const topFila = filas.find((f) => /top\s*10/i.test(f.titulo || ""));
   const top = (((topFila && topFila.items) || dest)).slice(0, 10).map((it) => sc(toItem(it)));
   const featured = new Set(hero.map((c) => c[0])); // solo no repetir el hero en las filas
@@ -764,11 +801,13 @@ function slide(c, i, L) {
   const kind = c[3] === "series" ? ["Serie", "Series"] : ["Película", "Film"];
   const sideL = sp(20 + L.left), sideR = sp(20 + L.right);
   return { type: "Stack", key: "slide-" + safeKey(c[0]), h: HERO_H, onTap: { go: { title: goTitle(c) } }, children: [
-    { type: "Image", key: "slideImg-" + safeKey(c[0]), url: backdropOf(c[5]) || c[5], fit: "cover", h: HERO_H, alt: c[1], positioned: FILL }, // horizontal si la hay
+    { type: "Image", key: "slideImg-" + safeKey(c[0]), url: c[6] || backdropOf(c[5]) || c[5], fit: "cover", h: HERO_H, alt: c[1], positioned: FILL }, // TMDB w1280, si no el horizontal de cinebetix
     { type: "Image", key: "slideScrim-" + safeKey(c[0]), url: SCRIM, fit: "cover", alt: "", positioned: { left: 0, right: 0, bottom: 0, height: 240 } },
     { type: "Column", key: "slideText-" + safeKey(c[0]), gap: 12, positioned: { left: sideL, right: sideR, bottom: 16 }, children: [
       { type: "Row", key: "slideTagBox-" + safeKey(c[0]), alignSelf: "start", padding: { x: 8, y: 4 }, radius: "small", background: "primary", children: [{ type: "Text", key: "slideTag-" + safeKey(c[0]), style: "label", bold: true, ...tw("DESTACADO #" + (i + 1), "FEATURED #" + (i + 1)) }] },
-      { type: "Text", key: "slideTitle-" + safeKey(c[0]), style: "h1", bold: true, maxLines: 2, text: c[1] },
+      c[7] // el logo del título donde va su nombre (el nombre queda como texto para el lector de pantalla)
+        ? { type: "Image", key: "slideLogo-" + safeKey(c[0]), url: c[7], fit: "contain", h: 80, w: 320, alignSelf: "start", alt: c[1] }
+        : { type: "Text", key: "slideTitle-" + safeKey(c[0]), style: "h1", bold: true, maxLines: 2, text: c[1] },
       { type: "Text", key: "slideSub-" + safeKey(c[0]), style: "caption", color: "muted", maxLines: 1, text: [kind[0], c[2]].filter(Boolean).join(" · "), textEn: [kind[1], c[2]].filter(Boolean).join(" · ") },
       { type: "Row", key: "slideButtons-" + safeKey(c[0]), gap: 8, crossAxisAlignment: "center", children: [
         { type: "ElevatedButton", key: "watch-" + safeKey(c[0]), flex: 1, icon: "play", ...tw("Ver ahora", "Watch now", "labelText"), onPressed: { go: { play: goTitle(c) } } },
