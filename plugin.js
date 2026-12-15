@@ -200,12 +200,19 @@ async function resolveVod(ref) {
   };
   const r = await apiPost("api/vod/sources", body);
   const sources = (r && r.data) || [];
-  // Fuente "direct" = MP4 progresivo en api-tv (host declarado). Exige X-Bettix-Key: va en Stream.headers
-  // como literal (APP_KEY). Los subtítulos no piden header. (El relay HLS/sign quedó descartado: un
-  // secreto sellado no puede llegar al reproductor; usamos la key en texto plano, que ya es pública.)
-  const direct = sources.find((s) => s.isDirect && s.embedUrl) || sources.find((s) => s.embedUrl && !/^hls$/i.test(s.type || ""));
+  const direct = sources.find((s) => s.isDirect && s.embedUrl);
+  const subs = ((direct && direct.subtitles) || []).map((s) => compact({ url: subUrl(s.url), lang: s.language || "es", label: s.label }));
+  // Preferir HLS (unlimplay): arranca al instante; el MP4 "direct" progresivo tarda ~10s en ExoPlayer
+  // (moov al final). Ambos piden solo User-Agent (+X-Bettix-App), NO la key -> STREAM_HEADERS, sin firma.
+  const hls = sources.find((s) => (s.id === "unlimplay" || /^hls$/i.test(s.type || "")) && s.embedUrl);
+  if (hls) {
+    try {
+      const u = await apiGet(hls.embedUrl, null);
+      const m3u8 = u && Array.isArray(u.streams) && u.streams[0] && u.streams[0].url;
+      if (m3u8) return compact({ url: API_BASE + m3u8, mime: "application/vnd.apple.mpegurl", headers: STREAM_HEADERS, subtitles: subs.length ? subs : undefined, expiresInSeconds: 9000 });
+    } catch (e) { log("hls falló, uso MP4", e.message); }
+  }
   if (!direct) throw kino.error("unavailable", "sin fuente reproducible");
-  const subs = (direct.subtitles || []).map((s) => compact({ url: subUrl(s.url), lang: s.language || "es", label: s.label }));
   return compact({
     url: API_BASE + direct.embedUrl,
     mime: "video/mp4",
@@ -499,7 +506,8 @@ function mainView(c) {
   // Barra superior flotante (immersive): logo a la izquierda, buscar a la derecha. Las pills de
   // categorías NO van aquí (sobre el hero) sino dentro del contenido, encima del Top 10 (pageNodes).
   const searchBtn = { type: "Stack", key: "searchHolder", w: PILL_H, h: PILL_H, radius: "full", background: "surface", children: [iconButton("searchButton", "search", "Buscar", "Search", search)] };
-  const topBar = { type: "Row", key: "topBar", gap: 8, crossAxisAlignment: "center", positioned: { top: topPad, left: L.left + 12, right: L.right + 12 }, children: [
+  // right: +56 deja libre la X (Cerrar) que Kino dibuja arriba a la derecha, para que no se superponga con Buscar.
+  const topBar = { type: "Row", key: "topBar", gap: 8, crossAxisAlignment: "center", positioned: { top: topPad, left: L.left + 12, right: L.right + 56 }, children: [
     { type: "Image", key: "brandTop", url: MOVIEBOX_LOGO, h: 24, w: 120, fit: "contain", alt: "MovieBox" },
     { type: "Spacer", key: "topSpacer", flex: 1 },
     searchBtn,

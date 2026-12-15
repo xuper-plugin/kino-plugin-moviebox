@@ -36,15 +36,15 @@ const enc = encodeURIComponent;
 const movieRef = "vod:movie:1368337:2026:" + enc("La Odisea") + ":" + enc("The Odyssey") + ":0:";
 const seriesRef = "vod:tv:2316:2005:" + enc("The Office") + "::0:" + CID;
 
-test("resolve of a movie returns a signed mp4 stream with subtitles", async () => {
+test("resolve of a movie returns an HLS stream (fast start) with UA headers and subtitles", async () => {
   const { fetchImpl, asked } = server();
   const s = await run("resolve", [movieRef], {}, fetchImpl);
-  assert.equal(s.mime, "video/mp4");
-  assert.ok(s.url.startsWith("https://api-tv.cinebetix.com/api/vod/direct/"), "MP4 directo en api-tv");
+  assert.equal(s.mime, "application/vnd.apple.mpegurl", "HLS (arranca rápido)");
+  assert.ok(s.url.startsWith("https://api-tv.cinebetix.com/api/vod/hls-proxy"), "m3u8 por el proxy");
   assert.equal(s.headers["User-Agent"], "BettixPlayTV/16.9 (Android)", "UA de la app en el header del stream");
   assert.equal(s.headers["X-Bettix-App"], "play/8");
   assert.ok(Array.isArray(s.subtitles) && s.subtitles.length >= 1, "trae subtítulos");
-  assert.ok(asked.some((u) => u.includes("/api/vod/sources")));
+  assert.ok(asked.some((u) => u.includes("/api/vod/sources")) && asked.some((u) => u.includes("/api/vod/unlimplay/")));
 });
 
 test("resolve of a ref without tmdbId errors (unavailable)", async () => {
@@ -70,7 +70,7 @@ test("episodes of a movie is empty", async () => {
 test("resolve of an episode asks vod/sources with season and episode", async () => {
   const { fetchImpl, asked } = server();
   const s = await run("resolve", [seriesRef + ":1:2"], {}, fetchImpl);
-  assert.equal(s.mime, "video/mp4");
+  assert.equal(s.mime, "application/vnd.apple.mpegurl");
   assert.ok(asked.some((u) => u.includes("/api/vod/sources") && /"season":1/.test(u) && /"episode":2/.test(u)), "body con season/episode");
 });
 
