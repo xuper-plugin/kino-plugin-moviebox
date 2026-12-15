@@ -224,3 +224,20 @@ test("carrusel: fondo de TMDB (w1280, sin texto) y logo en español en lugar del
     assert.ok(find(tree, (n) => n.type === "Image" && n.url === c[6]), "el fondo de TMDB");
   } finally { globalThis.kino = fakeKino(); }
 });
+
+test("TV (como MegaVideo): fondo, nombre y línea como huecos de focusDetails, y cada tarjeta con su focusData", async () => {
+  const all = (n, pred, out = []) => { if (Array.isArray(n)) { n.forEach((x) => all(x, pred, out)); return out; } if (!n || typeof n !== "object") return out; if (pred(n)) out.push(n); Object.values(n).forEach((v) => v && typeof v === "object" && all(v, pred, out)); return out; };
+  const open = await plugin.screenEvent({ name: "open", state: {} });
+  const fdTree = await plugin.screen({ device: "tv", caps: ["focusDetails", "focusLogo"], state: open.state });
+  const slots = all(fdTree, (n) => n.focusSlot).map((n) => n.focusSlot).sort();
+  assert.deepEqual(slots.filter((s) => s !== "logo"), ["backdrop", "subtitle", "title"]);
+  const cards = all(fdTree, (n) => n.focusData);
+  assert.ok(cards.length >= open.state.data.hero.length + open.state.data.rails.reduce((a, r) => a + r.items.length, 0), "cada tarjeta lleva su focusData");
+  for (const n of cards) assert.ok(n.focusData.ref && n.focusData.title && n.focusData.subtitle, "ref, nombre y línea");
+  assert.equal(all(fdTree, (n) => n.type === "titleRail").length, 0, "en la TV las filas son titleCard (un titleRail no lleva focusData)");
+  const plain = await plugin.screen({ device: "tv", caps: [], state: open.state });
+  assert.equal(all(plain, (n) => n.focusSlot || n.focusData).length, 0, "sin focusDetails: fondo y texto fijos del primer destacado");
+  assert.ok(all(plain, (n) => n.key === "tvBackdrop" || n.key === "tvTitle").length >= 1);
+  const phone = await plugin.screen({ caps: [], state: open.state });
+  assert.equal(all(phone, (n) => n.key === "tvHead").length, 0, "el celular no cambia");
+});

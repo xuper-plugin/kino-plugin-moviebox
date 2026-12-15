@@ -551,7 +551,8 @@ function look(c) {
   const insets = c.insets && typeof c.insets === "object" ? c.insets : {};
   const caps = Array.isArray(c.caps) ? c.caps : [];
   const tv = c.device === "tv";
-  return { tv, immersive: caps.includes("immersive") && !tv, top: dp(insets.top), bottom: dp(insets.bottom), left: dp(insets.left), right: dp(insets.right) };
+  return { tv, immersive: caps.includes("immersive") && !tv, focusDetails: caps.includes("focusDetails"), focusLogo: caps.includes("focusLogo"),
+    top: dp(insets.top), bottom: dp(insets.bottom), left: dp(insets.left), right: dp(insets.right) };
 }
 const SIZES = [16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640];
 const SPACES = [0, 4, 8, 12, 16, 24, 32, 48];
@@ -703,6 +704,64 @@ async function verifyWindow(thenEvent) {
   } catch (err) { log("verificar falló", err.message); return { toast: { text: "No se pudo verificar.", textEn: "Couldn't verify." } }; }
 }
 
+// ---- TV: como MegaVideo ----
+// El fondo del título con foco a pantalla completa, su logo (o nombre) y su línea arriba a la izquierda, y las filas debajo.
+// Con focusDetails de Kino (caps), fondo, nombre, línea y logo son HUECOS que Kino llena del focusData de la tarjeta con foco,
+// sin llamar al plugin; sin él quedan los del primer destacado. Un titleRail no lleva focusData por elemento: en la TV cada
+// fila es un scroll de titleCard (cada una con el suyo). Los degradados son PNG con la forma justa para fit:"cover".
+const SCRIM_RIGHT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAEACAYAAAADRnAGAAABZ0lEQVR42u3QIQ6AMAxA0YJEILj/IXFjsBAEI6nAonhNfpaabXnDNC9r3HOmWu/o7b2a2lIlneVl316q6c7njZbK//lsxvj5AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAiIgLbYQpKucNH4MAAAAASUVORK5CYII="; // 64x256: oscuro a la izquierda
+const SCRIM_TOP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAABACAYAAABsv8+/AAABJElEQVR42u3asRGAIBBFwZMxMjCw/4LoSQHb4GC3hIvefDiu+6kBAGylOAEA7OeMiOEMAGABAAAsAADAigHQnQEALAAAgAUAABAAAIAAAAByBkBzBgCwAAAAFgAAQAAAAAIAAMgZAJ8zAIAFAACwAAAAAgAAEAAAgAAAAAQAACAAAIBpAuB1BgCwAAAAAgAA8AQAAAgAAMATAABgAQAABAAAIAAAAH8AAAALAAAgAAAAAQAA+AMAAFgAAAABAAB4AgAAASAAAMATAABgAQAABAAAIAAAAAEAAAgAAEAAAAAzBUBzBgCwAAAAFgAAQAAAAAIAAMgZAN0ZAMACAABYAAAAAQAACAAAIGcADGcAAAsAAGABAABWU5wAACwAAIAFAABY0Q9K5jwgvEBQGgAAAABJRU5ErkJggg=="; // 512x64: detrás de la barra de TV
+const TV_INFO_H = 240; // el bloque de arriba a la izquierda (deja libre la barra)
+const KIND_WORD = { series: ["Serie", "Series"], movie: ["Película", "Film"] };
+function tvFocusOf(c, L) {
+  const [kes, ken] = KIND_WORD[c[3]] || KIND_WORD.movie;
+  return compact({
+    backdrop: c[6] || backdropOf(c[5]) || undefined, title: c[1], titleEn: c[1],
+    subtitle: [kes, c[2]].filter(Boolean).join(" · "), subtitleEn: [ken, c[2]].filter(Boolean).join(" · "),
+    ref: c[4] || c[0], kind: c[3], id: c[0], ...(L.focusLogo && c[7] ? { logo: c[7] } : {}),
+  });
+}
+function tvRail(r, focus, size = "medium") {
+  const key = "tvRail-" + safeKey(r.id);
+  return { type: "Column", key, gap: 8, children: [
+    { type: "Text", key: key + "-t", style: "h5", bold: true, text: r.title, textEn: r.title },
+    { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: r.items.map((c) => ({
+      type: "titleCard", key: key + "-" + safeKey(c[0]), item: scard(c), size, ...(focus ? { focusData: focus(c) } : {}) })) },
+  ] };
+}
+function tvHome(data, L) {
+  const fd = L.focusDetails;
+  const focus = fd ? (c) => tvFocusOf(c, L) : null;
+  const hero = data.hero || [];
+  const lead = hero[0] || (data.top || [])[0] || ((data.rails || [])[0] || { items: [] }).items[0];
+  const f = lead ? tvFocusOf(lead, { focusLogo: true }) : null;
+  const slot = (name) => (fd ? { focusSlot: name } : {});
+  const side = sp(48 + L.left);
+  const back = [
+    ...(f && f.backdrop ? [{ type: "Image", key: "tvBackdrop", url: f.backdrop, fit: "cover", alt: f.title, positioned: FILL, ...slot("backdrop") }] : []),
+    { type: "Image", key: "tvScrimRight", url: SCRIM_RIGHT, fit: "cover", alt: "", positioned: FILL },
+    { type: "Image", key: "tvScrimDown", url: SCRIM, fit: "cover", h: 320, alt: "", positioned: { left: 0, right: 0, bottom: 0 } },
+    { type: "Image", key: "tvScrimTop", url: SCRIM_TOP, fit: "cover", h: 120, alt: "", positioned: { top: 0, left: 0, right: 0 } },
+  ];
+  const head = { type: "Column", key: "tvHead", padding: { top: 0, bottom: 0, start: side, end: 0 }, positioned: { top: 0, left: 0, right: 0, height: TV_INFO_H }, children: [
+    { type: "Spacer", key: "tvHeadTop", h: 64 },
+    ...(f ? [{ type: "Column", key: "tvHeadText", w: 560, gap: 8, children: [
+      // con focusLogo, un hueco de logo (Kino lo muestra y oculta el nombre mientras el título con foco tiene uno)
+      ...(fd && L.focusLogo && f.logo ? [{ type: "Image", key: "tvLogoSlot", url: f.logo, fit: "contain", w: 320, h: 120, alignSelf: "start", alt: f.title, focusSlot: "logo" }] : []),
+      !fd && f.logo ? { type: "Image", key: "tvLogo", url: f.logo, fit: "contain", w: 320, h: 120, alignSelf: "start", alt: f.title }
+        : { type: "Text", key: "tvTitle", style: "h1", bold: true, maxLines: 1, text: f.title, textEn: f.title, ...slot("title") },
+      { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: f.subtitle, textEn: f.subtitleEn, ...slot("subtitle") },
+    ] }] : []),
+  ] };
+  const rows = [];
+  if (hero.length) rows.push(tvRail({ id: "hero", title: "Destacados", items: hero }, focus, "large"));
+  if (data.top && data.top.length === 10) rows.push(top10Node(data.top, focus));
+  for (const r of data.rails || []) rows.push(tvRail(r, focus));
+  const list = { type: "SingleChildScrollView", key: "tvRows", gap: 24, padding: { top: 0, bottom: 24, start: side, end: sp(16 + L.right) },
+    positioned: { top: TV_INFO_H, left: 0, right: 0, bottom: 0 }, children: rows };
+  return [...back, head, list];
+}
+
 // ---- Bienvenida (sin sesión) ----
 // Como el muro de MegaVideo: apoyo voluntario (Ko-fi / Cafecito, los de xuper-plugin) y «Ingresar», que abre la ventana
 // de verificación (Turnstile) y deja las cookies de la sesión. Sale al instalar y cada vez que la sesión vence.
@@ -781,7 +840,7 @@ const emptyTile = (key, icon, es, en, tEs, tEn) => ({ type: "emptyState", key, i
 const rail = (r) => ({ type: "titleRail", size: { compact: "small", medium: "medium", expanded: "medium" }, key: "rail-" + safeKey(r.id), title: r.title, titleEn: r.title, items: r.items.map(scard) });
 
 // Top 10 de la semana: número grande (arte de megavideo) superpuesto al poster.
-function top10Node(items) {
+function top10Node(items, focus) {
   const h = 160, numH = 120, posterW = Math.round((h * 2) / 3);
   const cell = (c, i) => {
     const na = TOP_NUMBERS[i];
@@ -789,7 +848,7 @@ function top10Node(items) {
     const [url, aspect] = na;
     const [aw, ah] = aspect.split(":").map(Number);
     const numW = Math.round((numH * aw) / ah), lap = Math.round(numW * 0.45);
-    return { type: "Stack", key: "top-" + safeKey(c[0]), w: snap(numW - lap + posterW), h, onTap: { go: { title: goTitle(c) } }, children: [
+    return { type: "Stack", key: "top-" + safeKey(c[0]), w: snap(numW - lap + posterW), h, onTap: { go: { title: goTitle(c) } }, ...(focus ? { focusData: focus(c) } : {}), children: [
       { type: "Image", key: "topPoster-" + safeKey(c[0]), url: c[5] || undefined, aspect: "2:3", fit: "cover", h, w: snap(posterW), radius: "medium", alt: c[1], positioned: { left: numW - lap, top: 0 } },
       { type: "Image", key: "topN-" + safeKey(c[0]), url, aspect, fit: "contain", h: numH, w: snap(numW), alt: String(i + 1), positioned: { left: 0, bottom: 0 } },
     ] };
@@ -955,7 +1014,9 @@ function mainView(c) {
     iconButton("closeSearch", "arrow_back", "Cerrar búsqueda", "Close search", close),
     { type: "TextField", key: "q", flex: 1, kind: "search", maxLength: 200, ...tw("Buscar en MovieBox", "Search MovieBox", "hintText"), onSubmitted: SEARCHING, trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel"), onTrailingTap: SEARCHING },
   ] };
-  const page = { type: "SingleChildScrollView", key: "homeScroll", positioned: L.tv ? { top: headH, left: 0, right: 0, bottom: 0 } : FILL, children: pageNodes(state, tab, L) };
+  const tvData = L.tv && !state.error && state.data && state.data.tab === tab && !["live", "sports"].includes(sectionOf(tab).kind) ? state.data : null;
+  const page = tvData ? { type: "Stack", key: "homeScroll", positioned: FILL, children: tvHome(tvData, L) }
+    : { type: "SingleChildScrollView", key: "homeScroll", positioned: L.tv ? { top: headH, left: 0, right: 0, bottom: 0 } : FILL, children: pageNodes(state, tab, L) };
   const loading = { type: "SingleChildScrollView", key: "tabLoading", hidden: true, positioned: L.tv ? { top: headH, left: 0, right: 0, bottom: 0 } : FILL, children: [heroSkeleton("loadingHero"), { type: "Column", key: "loadingRows", gap: 24, padding: PAD, children: [railSkeleton(7), railSkeleton(8)] }] };
   const found = { type: "Column", key: "found", hidden: true, background: "surface", positioned: FILL, children: [
     { type: "Spacer", key: "foundTop", h: headH },
