@@ -730,7 +730,8 @@ function tvRail(r, focus, size = "medium") {
     { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: [
       ...r.items.map((c) => ({ type: "titleCard", key: key + "-" + safeKey(c[0]), item: scard(c), size, ...(focus ? { focusData: focus(c) } : {}) })),
       // al final de la fila, no en su encabezado: desde la última tarjeta se llega con la flecha derecha, sin subir
-      ...(r.ref ? [{ type: "Column", key: key + "-more", w: 120, h: 200, radius: "medium", background: "surfaceVariant", mainAxisAlignment: "center", crossAxisAlignment: "center", gap: 8,
+      ...(r.ref ? [{ type: "Column", key: key + "-more", w: 200, h: 120, // como una tarjeta horizontal de TV (mediana: ~224x126)
+        radius: "medium", background: "surfaceVariant", mainAxisAlignment: "center", crossAxisAlignment: "center", gap: 8,
         onTap: { go: { browse: { ref: r.ref, title: r.title, titleEn: r.title } } }, children: [
           { type: "Icon", key: key + "-moreI", name: "arrow_forward", color: "primary" },
           { type: "Text", key: key + "-moreT", style: "label", bold: true, textAlign: "center", ...tw("Ver más", "See more") },
