@@ -723,6 +723,7 @@ function tvFocusOf(c, L) {
     ref: c[4] || c[0], kind: c[3], id: c[0], ...(L.focusLogo && c[7] ? { logo: c[7] } : {}),
   });
 }
+const MORE_ART = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-moviebox/main/assets/";
 function tvRail(r, focus, size = "medium") {
   const key = "tvRail-" + safeKey(r.id);
   return { type: "Column", key, gap: 8, children: [
@@ -730,12 +731,9 @@ function tvRail(r, focus, size = "medium") {
     { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: [
       ...r.items.map((c) => ({ type: "titleCard", key: key + "-" + safeKey(c[0]), item: scard(c), size, ...(focus ? { focusData: focus(c) } : {}) })),
       // al final de la fila, no en su encabezado: desde la última tarjeta se llega con la flecha derecha, sin subir
-      ...(r.ref ? [{ type: "Column", key: key + "-more", w: 200, h: 120, // como una tarjeta horizontal de TV (mediana: ~224x126)
-        radius: "medium", background: "surfaceVariant", mainAxisAlignment: "center", crossAxisAlignment: "center", gap: 8,
-        onTap: { go: { browse: { ref: r.ref, title: r.title, titleEn: r.title } } }, children: [
-          { type: "Icon", key: key + "-moreI", name: "arrow_forward", color: "primary" },
-          { type: "Text", key: key + "-moreT", style: "label", bold: true, textAlign: "center", ...tw("Ver más", "See more") },
-        ] }] : []),
+      // un titleCard de Kino con arte propio (assets/ de este repo): toma el tamaño y la forma de las demás (póster u horizontal)
+      ...(r.ref ? [{ type: "titleCard", key: key + "-more", size, onTap: { go: { browse: { ref: r.ref, title: r.title, titleEn: r.title } } },
+        item: { id: key + "-more", ref: key + "-more", title: "Ver más", kind: "movie", poster: MORE_ART + "more-poster.png", backdrop: MORE_ART + "more-backdrop.png" } }] : []),
     ] },
   ] };
 }

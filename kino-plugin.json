@@ -1,7 +1,7 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "apiVersion": 37,
   "entry": "plugin.js",
   "visualBrowser": true,
@@ -109,6 +109,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "43195aa1dfb4bb7130ef7ac3d49fcd6bb1bc61d7896da5b24995e0152115310e0ddb74afb731921315c7c5b66521db6d086c7323199c0fcf716777ad3fa30804"
+    "value": "02e42119903ef29d6794f14c1bf1726b8949a7ecea207643f680f3251e0ffe284f0d4cb9d2a898900230ec0cc2d8ceef37fe63bb948f630195a415a69938cb0a"
   }
 }
