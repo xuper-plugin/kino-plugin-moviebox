@@ -1,7 +1,7 @@
 {
   "id": "moviebox",
   "name": "MovieBox",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "apiVersion": 37,
   "entry": "plugin.js",
   "visualBrowser": true,
@@ -11,7 +11,8 @@
   "discoverable": true,
   "hosts": [
     "cinebetix.com",
-    "image.tmdb.org"
+    "image.tmdb.org",
+    "raw.githubusercontent.com"
   ],
   "streamHosts": "any",
   "capabilities": [
@@ -109,6 +110,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "02e42119903ef29d6794f14c1bf1726b8949a7ecea207643f680f3251e0ffe284f0d4cb9d2a898900230ec0cc2d8ceef37fe63bb948f630195a415a69938cb0a"
+    "value": "9b91d4df043449419a3b3a9e9b95500d96cff7f52d8950fd4eb087f7b2a1377215e0d71bf854b04e44e650ca17d66c7701353aa03988f6121e2b216b28259c0c"
   }
 }
