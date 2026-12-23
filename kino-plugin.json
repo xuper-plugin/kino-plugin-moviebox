@@ -8,7 +8,7 @@
   "browser": true,
   "description": "Películas, series, anime, doramas, TV en vivo y deportes",
   "author": "xuper-plugin",
-  "discoverable": true,
+  "discoverable": false,
   "hosts": [
     "cinebetix.com",
     "image.tmdb.org",
