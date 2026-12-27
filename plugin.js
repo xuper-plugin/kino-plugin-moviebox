@@ -1350,7 +1350,7 @@ const { tgOpen, tgPlainHome, tgDecorate, tgHandle } = (() => {
       positioned: { top: 8, right: 8 } };
     const framed = { type: "Stack", key: "tgWelcomeFrame", children: [picture, corner] };
     const buttons = tv ? [close] : [{ type: "ElevatedButton", key: "tgJoinButton", icon: "send", labelText: "Unirme", labelTextEn: "Join", onPressed: JOIN }, close];
-    return { type: "SingleChildScrollView", key: "tgWelcome", flex: 1, children: [{ type: "Column", key: "tgWelcomeColumn",
+    return { type: "SingleChildScrollView", key: "tgWelcome", flex: 1, children: [{ type: "Column", key: "tgWelcomeColumn", fill: true,
       padding: { compact: 16, expanded: 24 }, gap: 16, crossAxisAlignment: "center", children: [
         framed, { type: "Row", key: "tgWelcomeButtons", gap: 12, mainAxisAlignment: "center", children: buttons }] }] };
   }
@@ -1389,6 +1389,7 @@ const { tgOpen, tgPlainHome, tgDecorate, tgHandle } = (() => {
   function tgDecorate(tree, ctx) {
     const t = tgOf(ctx);
     if (!t || (!t.fab && !t.welcome) || !tree || typeof tree !== "object") return tree;
+    if (!t.welcome && ctx && ctx.device === "tv") return tree; // no floating button on a TV (owner, 2026-12-26)
     if (t.welcome) {
       // Back is left to Kino (it closes the screen; the welcome shows again on the next opening).
       return { type: "Scaffold", ...(tree.type === "Scaffold" && tree.appBar ? { appBar: tree.appBar } : {}),
