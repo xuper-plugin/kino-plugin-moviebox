@@ -20,13 +20,13 @@ Fork de la plantilla oficial [`kinotvapp/kino-plugin-archive`](https://github.co
 - **Calidad**: Automática (por defecto), 1080p, 4K.
 
 ## Hosts
-Declara `api-tv.cinebetix.com`, `cinebetix.com` e `image.tmdb.org`, y `streamHosts: "any"` (los streams rotan de CDN). Kino los muestra antes de instalar.
+Declara `cinebetix.com`, `image.tmdb.org` y `raw.githubusercontent.com`, y `streamHosts: "any"` (los streams rotan de CDN). Kino los muestra antes de instalar.
 
-## Secreto
-La clave de app (`X-Bettix-Key`) va **sellada** en el manifest (`kino.secret("apiKey")`), nunca en claro. Es ofuscación, no secreto fuerte: la clave es por-app (ya extraíble del APK), no por-usuario.
+## La primera vez
+El sitio pide comprobar que eres una persona. Toca **Verificar** en la pantalla de MovieBox: se abre una ventana del sitio, la pasas y listo. La verificación dura unas horas; cuando vence, MovieBox la vuelve a pedir.
 
 ## Instalar en Kino
-Ajustes ▸ Plugins ▸ y escribe la dirección del repositorio:
+**Plugins ▸ Agregar plugins ▸ +** (en la TV, **Ajustes ▸ Plugins ▸ +**), y escribe la dirección del repositorio:
 ```
 xuper-plugin/kino-plugin-moviebox
 ```
